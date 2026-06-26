@@ -1,14 +1,21 @@
 import { useLogger } from "../handlers";
 import { z } from "zod";
 const envSchema = z.object({
+  // Platform
   PORT: z.string(),
   NODE_ENV: z.enum(["development", "production", "staging"]),
   API_VERSION: z.string(),
+  BACKEND_URL: z.string(),
+  // DB
   MONGO_URI: z.string(),
+  // AUTH
   JWT_ACCESS_SECRET: z.string(),
   JWT_REFRESH_SECRET: z.string(),
-  BACKEND_URL: z.string(),
+  // INFRA
   REDIS_URL: z.string(),
+  // EMAIL
+  RESEND_API_KEY: z.string(),
+  RESEND_FROM_EMAIL: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {

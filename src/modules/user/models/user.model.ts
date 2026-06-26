@@ -1,0 +1,104 @@
+import { HydratedDocument, model, Model, Schema, Types } from "mongoose";
+import { ICountry, ITimestamps } from "../../shared/types";
+export enum UserStatus {
+  VERIFIED = "verified",
+  NEW = "new",
+  BANNED = "banned",
+  IN_ACTIVE = "inactive",
+}
+export type IUser = HydratedDocument<
+  {
+    first_name: string;
+    last_name: string;
+    email: string;
+    phone_number: string;
+    country: string | ICountry;
+    is_email_verified: boolean;
+    is_phone_verified: boolean;
+    status: UserStatus;
+    is_disabled: boolean;
+  } & ITimestamps
+>;
+export interface IUserModel extends Model<IUser> {
+  isEmailTaken(email: string): Promise<boolean>;
+  isPhoneTaken(phone: string): Promise<boolean>;
+}
+
+const UserSchema: Schema = new Schema<IUser>(
+  {
+    first_name: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+    },
+    last_name: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+    },
+    phone_number: {
+      type: String,
+      unique: true,
+      sparse: true,
+      required: false,
+    },
+    country: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+    },
+    status: {
+      type: String,
+      enum: Object.values(UserStatus),
+      default: UserStatus.NEW,
+    },
+    is_email_verified: {
+      type: Boolean,
+      default: false,
+    },
+    is_phone_verified: {
+      type: Boolean,
+      default: false,
+    },
+    is_disabled: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  {
+    timestamps: {
+      createdAt: "created_at",
+      updatedAt: "updated_at",
+    },
+    toObject: { virtuals: true },
+  },
+);
+UserSchema.statics.isEmailTaken = async function (
+  email: string,
+  excludeUserId?: string,
+): Promise<boolean> {
+  const user = await this.findOne({ email, _id: { $ne: excludeUserId } });
+  return !!user;
+};
+
+UserSchema.statics.isPhoneTaken = async function (
+  phone: string,
+): Promise<boolean> {
+  if (!phone) return false;
+  const user = await this.findOne({ phone_number: phone });
+  return !!user;
+};
+
+const User = model<IUser, IUserModel>("User", UserSchema);
+
+export default User;
