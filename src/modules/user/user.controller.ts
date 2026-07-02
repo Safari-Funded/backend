@@ -1,9 +1,26 @@
 import httpStatus from "http-status";
-import { ApplicationError, sendSuccess, useAsyncHandler } from "../../handlers";
+import {
+  ApplicationError,
+  sendError,
+  sendSuccess,
+  useAsyncHandler,
+} from "../../handlers";
 import userService from "./user.service";
 import { Response } from "express";
 import { UserRequest } from "../../middlewares/auth/guard.middleware";
 import metaService from "../meta/meta.service";
+import z from "zod";
+import mediaService from "../media/media.service";
+import authService from "../auth/auth.service";
+import {
+  comparePassword,
+  formatCurrency,
+  formatDate,
+  hashPassword,
+} from "../../helpers";
+import payoutAccountService from "../payout-account/payout-account.service";
+import { IUserKyc, KycStatus } from "../kyc/models";
+import kycService from "../kyc/kyc.service";
 
 export class UserController {
   getProfile = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -27,6 +44,271 @@ export class UserController {
         country,
       },
     });
+  });
+  updateProfile = useAsyncHandler(async (req: UserRequest, res: Response) => {
+    try {
+      const userId = req.user!._id;
+
+      const body = z
+        .object({
+          first_name: z.string().trim().min(1).optional(),
+          last_name: z.string().trim().min(1).optional(),
+          country: z.string().trim().min(2).optional(),
+          gender: z
+            .enum(["male", "female", "other", "prefer_not_to_say"])
+            .optional(),
+          date_of_birth: z.coerce.date().optional(),
+          trading_experience: z.string().trim().max(100).optional(),
+        })
+        .parse(req.body);
+
+      const updatePayload: Record<string, any> = {};
+
+      if (body.first_name) updatePayload.first_name = body.first_name;
+      if (body.last_name) updatePayload.last_name = body.last_name;
+
+      if (body.country) {
+        const countryCode = body.country.toUpperCase();
+
+        const validCountry = await metaService.getSingleCountry(countryCode);
+
+        if (!validCountry) {
+          throw new ApplicationError("Country not found", httpStatus.NOT_FOUND);
+        }
+
+        updatePayload.country = countryCode;
+      }
+
+      if (body.gender) {
+        updatePayload.gender = body.gender;
+      }
+
+      if (body.date_of_birth) {
+        updatePayload.date_of_birth = body.date_of_birth;
+      }
+
+      if (body.trading_experience) {
+        updatePayload.trading_experience = body.trading_experience;
+      }
+
+      const user = await userService.updateUser({ _id: userId }, updatePayload);
+
+      return sendSuccess({
+        res,
+        message: "Profile updated successfully",
+        data: user,
+      });
+    } catch (error) {
+      return sendError({ res, error });
+    }
+  });
+  changeAvatar = useAsyncHandler(async (req: UserRequest, res: Response) => {
+    try {
+      const userId = req.user!._id;
+      const body = z
+        .object({
+          media_id: z.string().min(1, "Media ID is required"),
+        })
+        .parse(req.body);
+      const mediaExists = await mediaService.getMedia({
+        user: userId,
+        _id: body.media_id,
+      });
+      if (!mediaExists)
+        throw new ApplicationError(
+          "Media not found for update",
+          httpStatus.NOT_FOUND,
+        );
+      const user = await userService.updateUser(
+        {
+          _id: userId,
+        },
+        {
+          avatar: mediaExists._id,
+        },
+      );
+      return sendSuccess({
+        res,
+        message: "Profile Image Updated",
+        data: user,
+      });
+    } catch (error) {
+      return sendError({ res, error });
+    }
+  });
+  changePassword = useAsyncHandler(async (req: UserRequest, res: Response) => {
+    try {
+      const schema = z
+        .object({
+          current_password: z.string().min(8, "Current password is required"),
+          new_password: z
+            .string()
+            .min(8, "Password must be at least 8 characters long")
+            .regex(
+              /[A-Z]/,
+              "Password must contain at least one uppercase letter",
+            )
+            .regex(
+              /[a-z]/,
+              "Password must contain at least one lowercase letter",
+            )
+            .regex(/[0-9]/, "Password must contain at least one number")
+            .regex(
+              /[\W_]/,
+              "Password must contain at least one special character",
+            ),
+
+          confirm_password: z.string(),
+        })
+        .refine((data) => data.new_password === data.confirm_password, {
+          message: "Passwords must match",
+          path: ["confirm_password"],
+        });
+
+      const { current_password, new_password } = schema.parse(req.body);
+
+      const userAuth = await authService.getUserAuth({
+        user: req.user!._id,
+      });
+
+      if (!userAuth) {
+        throw new ApplicationError(
+          "User authentication record not found",
+          httpStatus.NOT_FOUND,
+        );
+      }
+
+      const isPasswordValid = await comparePassword({
+        password: current_password,
+        hashedPassword: userAuth.password,
+      });
+
+      if (!isPasswordValid) {
+        throw new ApplicationError(
+          "Current password is incorrect",
+          httpStatus.BAD_REQUEST,
+        );
+      }
+
+      const isSamePassword = await comparePassword({
+        password: new_password,
+        hashedPassword: userAuth.password,
+      });
+
+      if (isSamePassword) {
+        throw new ApplicationError(
+          "New password must be different from your current password",
+          httpStatus.BAD_REQUEST,
+        );
+      }
+
+      const hashedPassword = await hashPassword(new_password);
+
+      await authService.updateUserAuth(
+        {
+          _id: userAuth._id,
+        },
+        {
+          password: hashedPassword,
+        },
+      );
+
+      await authService.revokeTokens(req.user!._id.toString());
+
+      return sendSuccess({
+        res,
+        message: "Password changed successfully. Please login again.",
+        data: null,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  getLifetimeStats = useAsyncHandler(
+    async (req: UserRequest, res: Response) => {
+      try {
+        return sendSuccess({
+          res,
+          message: "Stats Fetched",
+          data: {
+            total_challenges: 0,
+            phases_passed: 0,
+            total_payout: formatCurrency(0),
+            competitions_won: 0,
+            active_accounts: 0,
+            member_since: formatDate(req.user!.created_at),
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  getPendingTask = useAsyncHandler(async (req: UserRequest, res: Response) => {
+    try {
+      const user = await userService.getUser({
+        _id: req.user!._id,
+      });
+
+      if (!user) {
+        throw new ApplicationError("User not found", httpStatus.NOT_FOUND);
+      }
+
+      const email_verified = Boolean(user.is_email_verified);
+      const kycs = await kycService.getUserKycs(user._id.toString());
+
+      const kycMap: Record<string, boolean> = {
+        government_id: false,
+        proof_of_address: false,
+        liveness_check: false,
+      };
+
+      kycs.forEach((kyc: IUserKyc) => {
+        if (kyc.status === KycStatus.APPROVED) {
+          kycMap[kyc.type] = true;
+        }
+      });
+
+      const kyc_completed =
+        kycMap.government_id &&
+        kycMap.proof_of_address &&
+        kycMap.liveness_check;
+
+      const payoutAccounts = await payoutAccountService.getUserPayoutAccounts(
+        user._id.toString(),
+      );
+
+      const payout_account_set = payoutAccounts.length > 0;
+
+      return sendSuccess({
+        res,
+        message: "Pending tasks fetched",
+        data: {
+          email: {
+            value: user.email,
+            completed: Boolean(user.is_email_verified),
+          },
+
+          kyc: {
+            completed: kyc_completed,
+            breakdown: kycMap,
+          },
+
+          payout_account: {
+            completed: payoutAccounts.length > 0,
+            count: payoutAccounts.length,
+          },
+        },
+      });
+    } catch (error) {
+      return sendError({ res, error });
+    }
   });
 }
 

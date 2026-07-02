@@ -49,8 +49,8 @@ export interface PaginatedResult<T> {
   items: T[];
   total: number;
   page: number;
-  perPage: number;
-  totalPages: number;
+  per_page: number;
+  total_pages: number;
   timestamp: Date;
 }
 
@@ -84,8 +84,8 @@ export const usePaginate = async <T>({
     items,
     total,
     page,
-    perPage,
-    totalPages: Math.ceil(total / perPage),
+    per_page: perPage,
+    total_pages: Math.ceil(total / perPage),
     timestamp: new Date(),
   };
 };

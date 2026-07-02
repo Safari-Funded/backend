@@ -35,7 +35,11 @@ export class UserService {
       const updatedUser = await User.findOneAndUpdate(filter, update, {
         returnDocument: "after",
         session,
-      });
+      }).populate([
+        {
+          path: "avatar",
+        },
+      ]);
 
       if (!updatedUser) {
         throw new ApplicationError(

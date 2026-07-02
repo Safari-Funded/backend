@@ -1,10 +1,17 @@
 import { HydratedDocument, model, Model, Schema, Types } from "mongoose";
 import { ICountry, ITimestamps } from "../../shared/types";
+import { IMedia } from "../../media/models";
 export enum UserStatus {
   VERIFIED = "verified",
   NEW = "new",
   BANNED = "banned",
   IN_ACTIVE = "inactive",
+}
+export enum Gender {
+  MALE = "male",
+  FEMALE = "female",
+  OTHER = "other",
+  PREFER_NOT_TO_SAY = "prefer_not_to_say",
 }
 export type IUser = HydratedDocument<
   {
@@ -16,6 +23,10 @@ export type IUser = HydratedDocument<
     is_email_verified: boolean;
     is_phone_verified: boolean;
     status: UserStatus;
+    trading_experience?: string;
+    date_of_birth?: string;
+    gender?: Gender;
+    avatar?: Types.ObjectId | IMedia;
     is_disabled: boolean;
   } & ITimestamps
 >;
@@ -61,6 +72,23 @@ const UserSchema: Schema = new Schema<IUser>(
       type: String,
       enum: Object.values(UserStatus),
       default: UserStatus.NEW,
+    },
+    trading_experience: {
+      type: String,
+    },
+    date_of_birth: {
+      type: Date,
+    },
+    avatar: {
+      type: Schema.Types.ObjectId,
+      ref: "Media",
+      default: null,
+    },
+    gender: {
+      type: String,
+      enum: Object.values(Gender),
+      default: Gender.PREFER_NOT_TO_SAY,
+      index: true,
     },
     is_email_verified: {
       type: Boolean,

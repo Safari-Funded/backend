@@ -1,4 +1,42 @@
 import { DateTime } from "luxon";
+import {
+  format,
+  parseISO,
+  isValid,
+  differenceInDays,
+  formatDistanceToNow,
+} from "date-fns";
+export const toDateTime = (
+  date: Date,
+  zone: string = "Europe/London",
+): DateTime => {
+  return DateTime.fromJSDate(date, { zone });
+};
+export const toISOInZone = (
+  date: Date,
+  zone: string = "Europe/London",
+): string => {
+  return DateTime.fromJSDate(date, { zone }).toISO() || "";
+};
+export const safeParseDate = (value?: string): Date | undefined => {
+  if (!value) return undefined;
+  const parsed = parseISO(value.replace(/"/g, ""));
+  return isValid(parsed) ? parsed : undefined;
+};
+
+export const formatDate = (
+  date: Date,
+  formatStr: string = "dd MMM yyyy",
+): string => {
+  return format(date, formatStr);
+};
+export const timeAgo = (date: Date): string => {
+  return formatDistanceToNow(date, { addSuffix: true });
+};
+
+export const daysBetween = (a: Date, b: Date): number => {
+  return differenceInDays(a, b);
+};
 export const formatToGmtPlus1 = (date: Date): DateTime => {
   const updated = DateTime.fromJSDate(date, { zone: "Europe/Berlin" });
   return updated;

@@ -6,16 +6,26 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "staging"]),
   API_VERSION: z.string(),
   BACKEND_URL: z.string(),
+
   // DB
   MONGO_URI: z.string(),
+
   // AUTH
   JWT_ACCESS_SECRET: z.string(),
   JWT_REFRESH_SECRET: z.string(),
+
   // INFRA
   REDIS_URL: z.string(),
+
   // EMAIL
   RESEND_API_KEY: z.string(),
   RESEND_FROM_EMAIL: z.string(),
+
+  // Cloudinary
+  CLOUDINARY_CLOUDNAME: z.string(),
+  CLOUDINARY_API_KEY: z.string(),
+  CLOUDINARY_API_SECRET: z.string(),
+  CLOUDINARY_BASE_DIRECTORY: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {
