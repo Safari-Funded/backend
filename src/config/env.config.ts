@@ -26,6 +26,10 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string(),
   CLOUDINARY_API_SECRET: z.string(),
   CLOUDINARY_BASE_DIRECTORY: z.string(),
+
+  // Matchtrade
+  MATCHTRADE_ENDPOINT: z.string(),
+  MATCHTRADE_KEY: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {
