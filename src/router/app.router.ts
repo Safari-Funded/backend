@@ -9,6 +9,7 @@ import { payoutAccountRoutes } from "../modules/payout-account/payout-account.ro
 import { challengeRoutes } from "../modules/challenge/challenge.route";
 import { orderRoutes } from "../modules/order/order.route";
 import { paymentRoutes } from "../modules/payment/payment.route";
+import { discountRoutes } from "../modules/discount/discount.route";
 
 const router = Router();
 router.use("/meta", metaRoutes);
@@ -20,4 +21,5 @@ router.use("/payout-account", IS_USER_AUTH(), payoutAccountRoutes);
 router.use("/challenge", challengeRoutes);
 router.use("/order", orderRoutes);
 router.use("/payment", paymentRoutes);
+router.use("/discount", discountRoutes);
 export const appRoutes = router;

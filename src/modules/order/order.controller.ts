@@ -20,6 +20,7 @@ import { PAYMENT_GATEWAYS } from "../payment/constants";
 import { ENV } from "../../config";
 import matchtradeService from "../shared/matchtrade/matchtrade.service";
 import userService from "../user/user.service";
+import applyDiscountToOrder from "../discount/apply-discount";
 
 class OrderController {
   getPaymentGateways = useAsyncHandler(async (req: Request, res: Response) => {
@@ -65,6 +66,99 @@ class OrderController {
       return sendError({ res, error });
     }
   });
+  getOrderPricingPreview = useAsyncHandler(
+    async (req: UserRequest, res: Response) => {
+      try {
+        const schema = z.object({
+          challenge_type: z.string().min(1),
+          account_size: z.nativeEnum(ACCOUNT_SIZES),
+          currency: z.string().min(1),
+          discount_code: z.string().min(1),
+        });
+
+        const body = schema.parse(req.body);
+        const currency = body.currency.toUpperCase();
+
+        const challenge = await ChallengeType.findById(body.challenge_type);
+
+        if (!challenge) {
+          throw new ApplicationError(
+            "Challenge not found",
+            httpStatus.NOT_FOUND,
+          );
+        }
+
+        const priceConfig = challenge.price_config.find(
+          (p) => p.account_size === body.account_size,
+        );
+
+        if (!priceConfig) {
+          throw new ApplicationError(
+            "Invalid account size for selected challenge",
+            httpStatus.BAD_REQUEST,
+          );
+        }
+
+        const feeUsd = priceConfig.fee;
+
+        const exchange =
+          currency === "USD"
+            ? {
+                from_currency: "USD",
+                to_currency: "USD",
+                from_amount: feeUsd,
+                to_amount: feeUsd,
+                rate: 1,
+              }
+            : await korapayService.getExchangeRate({
+                to_currency: currency,
+                amount: feeUsd,
+              });
+
+        const originalAmount = exchange.to_amount;
+
+        const discountResult = await applyDiscountToOrder({
+          code: body.discount_code,
+          challengeTypeIds: [challenge._id.toString()],
+          accountSize: body.account_size,
+          originalAmount: feeUsd,
+        });
+
+        const discountAmountInUsd = discountResult.discount_amount;
+        const discountAmount =
+          currency === "USD"
+            ? discountAmountInUsd
+            : discountAmountInUsd * (exchange.rate ?? 1);
+
+        const finalAmount = originalAmount - discountAmount;
+
+        return sendSuccess({
+          res,
+          message: "Order pricing preview generated",
+          data: {
+            challenge_type: challenge._id,
+            account_size: body.account_size,
+            currency,
+
+            original_amount: originalAmount,
+            discount_amount: discountAmount,
+            final_amount: finalAmount,
+
+            exchange_rate: exchange.rate ?? 1,
+
+            discount: discountResult.discount
+              ? {
+                  _id: discountResult.discount._id,
+                  code: discountResult.discount.code,
+                }
+              : null,
+          },
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
   createNewOrder = useAsyncHandler(async (req: UserRequest, res: Response) => {
     const session = await mongoose.startSession();
 
@@ -98,16 +192,10 @@ class OrderController {
           httpStatus.BAD_REQUEST,
         );
       }
+
       if (!user.mtr_ref) {
         const mtr = await matchtradeService.createAndReturnAccountUuid(user);
-        await userService.updateUser(
-          {
-            _id: user._id,
-          },
-          {
-            mtr_ref: mtr.uuid,
-          },
-        );
+        await userService.updateUser({ _id: user._id }, { mtr_ref: mtr.uuid });
       }
 
       const result = await session.withTransaction(async () => {
@@ -133,34 +221,66 @@ class OrderController {
           );
         }
 
-        const fee = priceConfig.fee;
+        const feeUsd = priceConfig.fee;
+
+        const baseExchange =
+          currency === "USD"
+            ? { rate: 1 }
+            : await korapayService.getExchangeRate({
+                to_currency: currency,
+                amount: 1,
+              });
+
+        const originalAmount = feeUsd * (baseExchange.rate ?? 1);
+
+        let discountResult = null;
+
+        if (body.discount_code) {
+          const toUsdRate =
+            currency === "USD" ? 1 : 1 / (baseExchange.rate ?? 1);
+
+          discountResult = await applyDiscountToOrder({
+            code: body.discount_code,
+            challengeTypeIds: [challenge._id.toString()],
+            accountSize: body.account_size,
+            originalAmount: feeUsd,
+          });
+        }
+
+        const finalUsdAmount = discountResult?.final_amount ?? feeUsd;
+        const discountAmountUsd = discountResult?.discount_amount ?? 0;
 
         const exchange =
           currency === "USD"
             ? {
                 from_currency: "USD",
                 to_currency: "USD",
-                from_amount: fee,
-                to_amount: fee,
+                from_amount: finalUsdAmount,
+                to_amount: finalUsdAmount,
                 rate: 1,
               }
             : await korapayService.getExchangeRate({
                 to_currency: currency,
-                amount: fee,
+                amount: finalUsdAmount,
               });
 
         const payment = await Payment.create(
           [
             {
               user: user._id,
-              original_amount: exchange.to_amount,
-              original_amount_usd: fee,
+
+              original_amount: originalAmount,
+              original_amount_usd: feeUsd,
+
               amount: exchange.to_amount,
-              amount_usd: currency === "USD" ? fee : exchange.from_amount,
+              amount_usd: finalUsdAmount,
+
               exchange_rate: exchange.rate ?? 1,
               currency,
-              amount_discount: 0,
+
+              amount_discount: discountAmountUsd,
               discount_code: body.discount_code,
+
               payment_method: body.payment_method,
             },
           ],
@@ -178,7 +298,7 @@ class OrderController {
               current_phase: challenge.phases[0]?.phase,
               metadata: {
                 challenge_name: challenge.name,
-                fee,
+                fee: feeUsd,
                 currency,
               },
             },

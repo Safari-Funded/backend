@@ -10,6 +10,7 @@ import ChallengeAccount, {
 } from "../challenge/models/challenge-account.model";
 import { ChallengePhases } from "../challenge/types";
 import Payment, { PaymentStatus } from "./models/payment.model";
+import discountService from "../discount/discount.service";
 
 export class PaymentService {
   async processPaymentCharge(reference: string) {
@@ -103,6 +104,14 @@ export class PaymentService {
           },
           { session },
         );
+        if (order.payment.discount_code) {
+          await discountService.incrementRedeemedCount(
+            {
+              code: order.payment.discount_code,
+            },
+            session,
+          );
+        }
 
         return challengeAccount;
       });

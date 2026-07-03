@@ -21,16 +21,12 @@ export const paginationSchema = z.object({
   start_date: z
     .string()
     .optional()
-    .transform((val) => {
-      parseDate(val);
-    }),
+    .transform((val) => (val ? parseDate(val) : undefined)),
 
   end_date: z
     .string()
     .optional()
-    .transform((val) => {
-      parseDate(val);
-    }),
+    .transform((val) => (val ? parseDate(val) : undefined)),
 
   export: z
     .string()

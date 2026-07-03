@@ -9,4 +9,9 @@ orderRoutes.get(
   orderController.getPaymentGateways,
 );
 orderRoutes.get("/rates", IS_USER_AUTH(), orderController.getExchangeRate);
+orderRoutes.post(
+  "/apply-discount",
+  IS_USER_AUTH(),
+  orderController.getOrderPricingPreview,
+);
 orderRoutes.post("/new", IS_USER_AUTH(), orderController.createNewOrder);
