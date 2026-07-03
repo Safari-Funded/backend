@@ -63,7 +63,8 @@ export class PaymentService {
               balance: order.account_size,
               equity: order.account_size,
 
-              end_of_day_balance_snapshot: 0,
+              end_of_day_balance_snapshot:
+                enrolment.challengeDetails.endOfDayBalanceSnapshot,
               is_ready_for_evaluation: false,
 
               challenge_targets: {

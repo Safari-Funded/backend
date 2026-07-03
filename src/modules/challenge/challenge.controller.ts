@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import mongoose from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import z from "zod";
 import httpStatus from "http-status";
 
@@ -12,8 +12,9 @@ import {
 } from "../../handlers";
 
 import challengeService from "./challenge.service";
-import { IChallengeType } from "./models";
+import { IChallengeAccount, IChallengeType } from "./models";
 import { ChallengeGroup, ChallengePhases } from "./types";
+import { UserRequest } from "../../middlewares";
 
 export class ChallengeController {
   createChallengeType = useAsyncHandler(async (req: Request, res: Response) => {
@@ -108,6 +109,50 @@ export class ChallengeController {
       return sendError({ res, error });
     }
   });
+  getChallengeAccounts = useAsyncHandler(
+    async (req: UserRequest, res: Response) => {
+      try {
+        const query = paginationSchema.parse(req.query);
+        const filters: QueryFilter<IChallengeAccount> = {
+          user: req.user!._id,
+        };
+        const result = await challengeService.getAllChallengeAccounts(
+          filters,
+          query,
+        );
+        return sendSuccess({
+          res,
+          message: "Challenge Accounts Retrieved",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getChallengeAccount = useAsyncHandler(
+    async (req: UserRequest, res: Response) => {
+      try {
+        const params = z
+          .object({
+            account_id: z.string().min(1),
+          })
+          .parse(req.params);
+        const filters: QueryFilter<IChallengeAccount> = {
+          user: req.user!._id,
+          _id: params.account_id,
+        };
+        const result = await challengeService.getChallengeAccount(filters);
+        return sendSuccess({
+          res,
+          message: "Challenge Account Retrieved",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
 }
 
 export default new ChallengeController();

@@ -21,6 +21,10 @@ import {
 import payoutAccountService from "../payout-account/payout-account.service";
 import { IUserKyc, KycStatus } from "../kyc/models";
 import kycService from "../kyc/kyc.service";
+import ChallengeAccount, {
+  ChallengeAccountStatus,
+} from "../challenge/models/challenge-account.model";
+import { ChallengePhases } from "../challenge/types";
 
 export class UserController {
   getProfile = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -230,23 +234,54 @@ export class UserController {
   getLifetimeStats = useAsyncHandler(
     async (req: UserRequest, res: Response) => {
       try {
+        const userId = req.user!._id;
+
+        const stats = await ChallengeAccount.aggregate([
+          { $match: { user: userId } },
+          {
+            $group: {
+              _id: null,
+              total_challenges: { $sum: 1 },
+
+              active_accounts: {
+                $sum: {
+                  $cond: [
+                    { $eq: ["$status", ChallengeAccountStatus.ACTIVE] },
+                    1,
+                    0,
+                  ],
+                },
+              },
+
+              phases_passed: {
+                $sum: {
+                  $cond: [{ $ne: ["$phase", ChallengePhases.PHASE_1] }, 1, 0],
+                },
+              },
+            },
+          },
+        ]);
+
+        const result = stats[0] || {
+          total_challenges: 0,
+          active_accounts: 0,
+          phases_passed: 0,
+        };
+
         return sendSuccess({
           res,
           message: "Stats Fetched",
           data: {
-            total_challenges: 0,
-            phases_passed: 0,
+            total_challenges: result.total_challenges,
+            phases_passed: result.phases_passed,
             total_payout: formatCurrency(0),
             competitions_won: 0,
-            active_accounts: 0,
+            active_accounts: result.active_accounts,
             member_since: formatDate(req.user!.created_at),
           },
         });
       } catch (error) {
-        return sendError({
-          res,
-          error,
-        });
+        return sendError({ res, error });
       }
     },
   );
