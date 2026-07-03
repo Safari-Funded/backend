@@ -41,7 +41,7 @@ export const AccountCredentialsTemplate = ({ user, params }: EmailParams) => {
         </mj-text>
 
         <mj-button
-          background-color="#6C3BFF"
+          background-color="#005148"
           color="#ffffff"
           font-family="Poppins, Arial"
           font-size="16px"
@@ -56,7 +56,7 @@ export const AccountCredentialsTemplate = ({ user, params }: EmailParams) => {
 
         <mj-text font-size="14px" line-height="1.6" color="#777777" font-family="Poppins, Arial">
           If you did not request this account or need assistance, contact us at
-          <a href="mailto:${SUPPORT_EMAIL}" style="color:#6C3BFF">${SUPPORT_EMAIL}</a>.
+          <a href="mailto:${SUPPORT_EMAIL}" style="color:#005148">${SUPPORT_EMAIL}</a>.
         </mj-text>
 
         ${EMAIL_REGARDS}

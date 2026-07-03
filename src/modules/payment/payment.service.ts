@@ -1,2 +1,117 @@
-export class PaymentService {}
+import mongoose, { ClientSession } from "mongoose";
+import Order, { OrderStatus } from "../order/models/order.model";
+import { ApplicationError } from "../../handlers";
+import httpStatus from "http-status";
+import { IPayment, IPaymentModel } from "./models";
+import matchtradeService from "../shared/matchtrade/matchtrade.service";
+import { IUser } from "../user/models";
+import ChallengeAccount, {
+  ChallengeAccountStatus,
+} from "../challenge/models/challenge-account.model";
+import { ChallengePhases } from "../challenge/types";
+import Payment, { PaymentStatus } from "./models/payment.model";
+
+export class PaymentService {
+  async processPaymentCharge(reference: string) {
+    const session = await mongoose.startSession();
+
+    try {
+      const result = await session.withTransaction(async () => {
+        const order = await Order.findOne({
+          _id: reference,
+          status: OrderStatus.PENDING,
+        })
+          .populate<{ payment: IPayment }>("payment")
+          .populate<{ user: IUser }>("user")
+          .session(session);
+
+        if (!order) {
+          throw new ApplicationError("Order not found", httpStatus.NOT_FOUND);
+        }
+
+        if (!order.payment) {
+          throw new ApplicationError("Payment not found", httpStatus.NOT_FOUND);
+        }
+
+        const challengeId = matchtradeService.getChallengeId({
+          challengeGroup: order.group,
+          accountSize: order.account_size,
+        });
+
+        const enrolment = await matchtradeService.enrollForChallenge({
+          challengeId,
+          user: order.user,
+          phaseStep: 1,
+        });
+
+        const [challengeAccount] = await ChallengeAccount.create(
+          [
+            {
+              user: order.user._id,
+              challenge_type: order.challenge_type,
+              order: order._id,
+
+              mtr_uuid: enrolment.id,
+              login: enrolment.login,
+
+              phase: ChallengePhases.PHASE_1,
+              status: ChallengeAccountStatus.ACTIVE,
+
+              days_traded: 0,
+
+              starting_balance: order.account_size,
+              balance: order.account_size,
+              equity: order.account_size,
+
+              end_of_day_balance_snapshot: 0,
+              is_ready_for_evaluation: false,
+
+              challenge_targets: {
+                max_daily_loss:
+                  enrolment.challengeDetails.challengeTargets.maxDailyLoss,
+                max_loss: enrolment.challengeDetails.challengeTargets.maxLoss,
+                profit_target:
+                  enrolment.challengeDetails.challengeTargets.profitTarget,
+                max_daily_loss_equity_level:
+                  enrolment.challengeDetails.challengeTargets
+                    .maxDailyLossEquityLevel,
+                max_loss_equity_level:
+                  enrolment.challengeDetails.challengeTargets
+                    .maxLossEquityLevel,
+                profit_target_equity_level:
+                  enrolment.challengeDetails.challengeTargets
+                    .profitTargetEquityLevel,
+              },
+            },
+          ],
+          { session },
+        );
+
+        await Order.updateOne(
+          { _id: order._id },
+          {
+            status: OrderStatus.PAID,
+          },
+          { session },
+        );
+
+        await Payment.updateOne(
+          { _id: order.payment._id },
+          {
+            status: PaymentStatus.SUCCESS,
+          },
+          { session },
+        );
+
+        return challengeAccount;
+      });
+
+      return result;
+    } catch (error) {
+      throw error;
+    } finally {
+      session.endSession();
+    }
+  }
+}
 export default new PaymentService();

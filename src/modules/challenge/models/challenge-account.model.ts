@@ -1,0 +1,160 @@
+import { HydratedDocument, model, Model, Schema, Types } from "mongoose";
+import { ITimestamps } from "../../shared/types";
+import { IChallengeType } from "../../challenge/models";
+import { IOrder } from "../../order/models";
+import { ChallengePhases } from "../../challenge/types";
+
+export enum ChallengeAccountStatus {
+  ACTIVE = "active",
+  BREACHED = "breached",
+  CLOSED = "closed",
+}
+export interface IChallengeAccount extends HydratedDocument<
+  {
+    user: Types.ObjectId;
+
+    challenge_type: Types.ObjectId | IChallengeType;
+    order: Types.ObjectId | IOrder;
+
+    mtr_uuid: string;
+    login: number;
+
+    phase: ChallengePhases;
+    status: ChallengeAccountStatus;
+
+    days_traded: number;
+
+    starting_balance: number;
+    balance: number;
+    equity: number;
+
+    end_of_day_balance_snapshot: number;
+    is_ready_for_evaluation: boolean;
+
+    challenge_targets: {
+      max_daily_loss: number;
+      max_loss: number;
+      profit_target: number;
+
+      max_daily_loss_equity_level: number;
+      max_loss_equity_level: number;
+      profit_target_equity_level: number;
+    };
+  } & ITimestamps
+> {}
+
+export interface IChallengeAccountModel extends Model<IChallengeAccount> {}
+
+const ChallengeTargetsSchema = new Schema(
+  {
+    max_daily_loss: { type: Number, required: true },
+    max_loss: { type: Number, required: true },
+    profit_target: { type: Number, required: true },
+    max_daily_loss_equity_level: { type: Number, required: true },
+    max_loss_equity_level: { type: Number, required: true },
+    profit_target_equity_level: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
+const ChallengeAccountSchema = new Schema<IChallengeAccount>(
+  {
+    user: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+
+    challenge_type: {
+      type: Schema.Types.ObjectId,
+      ref: "ChallengeType",
+      required: true,
+      index: true,
+    },
+
+    order: {
+      type: Schema.Types.ObjectId,
+      ref: "Order",
+      required: true,
+      unique: true,
+      index: true,
+    },
+
+    mtr_uuid: {
+      type: String,
+      required: true,
+      index: true,
+    },
+
+    login: {
+      type: Number,
+      required: true,
+      index: true,
+    },
+
+    phase: {
+      type: String,
+      enum: Object.values(ChallengePhases),
+      default: ChallengePhases.PHASE_1,
+      index: true,
+    },
+
+    status: {
+      type: String,
+      enum: Object.values(ChallengeAccountStatus),
+      default: ChallengeAccountStatus.ACTIVE,
+      index: true,
+    },
+
+    days_traded: {
+      type: Number,
+      default: 0,
+    },
+
+    starting_balance: {
+      type: Number,
+      required: true,
+    },
+
+    balance: {
+      type: Number,
+      required: true,
+    },
+
+    equity: {
+      type: Number,
+      required: true,
+    },
+
+    end_of_day_balance_snapshot: {
+      type: Number,
+      default: 0,
+    },
+
+    is_ready_for_evaluation: {
+      type: Boolean,
+      default: false,
+    },
+
+    challenge_targets: {
+      type: ChallengeTargetsSchema,
+      required: true,
+    },
+  },
+  {
+    timestamps: {
+      createdAt: "created_at",
+      updatedAt: "updated_at",
+    },
+    toJSON: { virtuals: true, versionKey: false },
+    toObject: { virtuals: true },
+  },
+);
+
+const ChallengeAccount = model<IChallengeAccount, IChallengeAccountModel>(
+  "ChallengeAccount",
+  ChallengeAccountSchema,
+);
+
+export default ChallengeAccount;

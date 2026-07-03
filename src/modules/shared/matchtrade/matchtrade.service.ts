@@ -44,10 +44,13 @@ export class MatchtradeService {
       },
     });
   }
-  getChallengeId(
-    accountSize: AccountSizes,
-    challengeGroup: ChallengeGroup,
-  ): string {
+  getChallengeId({
+    accountSize,
+    challengeGroup,
+  }: {
+    accountSize: AccountSizes;
+    challengeGroup: ChallengeGroup;
+  }): string {
     const accountChallenge = MatchTradeChallenges[challengeGroup];
     if (!accountChallenge) {
       throw new Error(`Unsupported challenge group: ${challengeGroup}`);
@@ -263,11 +266,15 @@ export class MatchtradeService {
       throw error;
     }
   }
-  async enrollForChallenge(
-    challengeId: string,
-    user: IUser,
-    phaseStep?: number,
-  ): Promise<NewMtrAccount> {
+  async enrollForChallenge({
+    challengeId,
+    user,
+    phaseStep,
+  }: {
+    challengeId: string;
+    user: IUser;
+    phaseStep?: number;
+  }): Promise<NewMtrAccount> {
     try {
       if (!user.mtr_ref)
         throw new ApplicationError(
