@@ -3,12 +3,17 @@
     "module": "commonjs",
     "target": "ES2020",
     "strict": true,
+
+    "rootDir": "./src",
     "outDir": "./dist",
+
     "baseUrl": "./",
     "moduleResolution": "node",
+
     "noImplicitReturns": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
+
     "paths": {
       "@types/*": ["src/types/*"]
     }
