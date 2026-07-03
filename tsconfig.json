@@ -1,17 +1,22 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "commonjs",
+    "target": "ES2020",
+    "strict": true,
 
     "rootDir": "./src",
     "outDir": "./dist",
 
-    "strict": true,
+    "baseUrl": "./",
+    "moduleResolution": "node",
+
+    "noImplicitReturns": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
 
-    "noImplicitReturns": true
+    "paths": {
+      "@types/*": ["src/types/*"]
+    }
   },
   "include": ["src/**/*"]
 }
