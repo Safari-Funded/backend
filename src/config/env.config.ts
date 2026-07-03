@@ -6,6 +6,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "staging"]),
   API_VERSION: z.string(),
   BACKEND_URL: z.string(),
+  FRONTEND_URL: z.string(),
 
   // DB
   MONGO_URI: z.string(),
@@ -30,6 +31,18 @@ const envSchema = z.object({
   // Matchtrade
   MATCHTRADE_ENDPOINT: z.string(),
   MATCHTRADE_KEY: z.string(),
+
+  // Transactpay
+  TRANSACTPAY_PUBLIC_KEY: z.string(),
+  TRANSACTPAY_SECRET_KEY: z.string(),
+  TRANSACTPAY_ENCRYPTION_KEY: z.string(),
+  TRANSACTPAY_API_URL: z.string(),
+
+  // Korapay
+  KORAPAY_PK: z.string(),
+  KORAPAY_SK: z.string(),
+  KORAPAY_ENC: z.string(),
+  KORAPAY_API_URL: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {

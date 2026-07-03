@@ -24,6 +24,7 @@ export type IUser = HydratedDocument<
     is_phone_verified: boolean;
     status: UserStatus;
     trading_experience?: string;
+    mtr_ref?: string;
     date_of_birth?: string;
     gender?: Gender;
     avatar?: Types.ObjectId | IMedia;
@@ -75,6 +76,12 @@ const UserSchema: Schema = new Schema<IUser>(
     },
     trading_experience: {
       type: String,
+    },
+    mtr_ref: {
+      type: String,
+      unique: true,
+      sparse: true,
+      required: false,
     },
     date_of_birth: {
       type: Date,

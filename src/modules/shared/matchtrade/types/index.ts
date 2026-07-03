@@ -250,9 +250,9 @@ export interface CreateMatchTradeUserAccount {
   };
   addressDetails: {
     country: string;
-    state: string;
-    city: string;
-    address: string;
+    state?: string;
+    city?: string;
+    address?: string;
   };
 }
 

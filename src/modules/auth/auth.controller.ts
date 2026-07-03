@@ -22,6 +22,7 @@ import {
   WelcomeTemplate,
 } from "../email/templates";
 import userService from "../user/user.service";
+import matchtradeService from "../shared/matchtrade/matchtrade.service";
 
 export class AuthController {
   loginAccount = useAsyncHandler(async (req: Request, res: Response) => {
@@ -159,30 +160,45 @@ export class AuthController {
           httpStatus.CONFLICT,
         );
       }
-      const [user] = await User.create([body], { session });
-      const hashedPass = await hashPassword(body.password);
-      await UserAuth.create(
-        [
-          {
-            user: user._id,
-            password: hashedPass,
-          },
-        ],
-        { session },
-      );
-      const code = await authService.generateOtp({
-        user,
-        purpose: OtpPurpose.EMAIL_VERIFICATION,
+      const user = await session.withTransaction(async () => {
+        const [createdUser] = await User.create([body], { session });
+
+        const hashedPass = await hashPassword(body.password);
+
+        await UserAuth.create(
+          [
+            {
+              user: createdUser._id,
+              password: hashedPass,
+            },
+          ],
+          { session },
+        );
+
+        const code = await authService.generateOtp({
+          user: createdUser,
+          purpose: OtpPurpose.EMAIL_VERIFICATION,
+        });
+
+        const mtr = await matchtradeService.createAndReturnAccountUuid(
+          createdUser,
+          body.password,
+        );
+
+        createdUser.mtr_ref = mtr.uuid;
+        await createdUser.save({ session });
+
+        emailService.useEmailQueue({
+          to: createdUser.email,
+          subject: "Account Verification Code",
+          html: OtpTemplate({
+            user: createdUser,
+            params: { code },
+          }),
+        });
+
+        return createdUser;
       });
-      emailService.useEmailQueue({
-        to: user.email,
-        subject: "Account Verification Code",
-        html: OtpTemplate({
-          user,
-          params: { code },
-        }),
-      });
-      await session.commitTransaction();
       return sendSuccess({
         res,
         message: "Account Created Successfully. Proceed to verify email",

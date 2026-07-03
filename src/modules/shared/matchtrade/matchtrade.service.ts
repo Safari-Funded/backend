@@ -28,6 +28,8 @@ import { IUser } from "../../../modules/user/models";
 import { generateStrongPassword } from "../../../helpers";
 import { ApplicationError } from "../../../handlers";
 import httpStatus from "http-status";
+import emailService from "../../../modules/email/email.service";
+import { AccountCredentialsTemplate } from "../../../modules/email/templates";
 
 export class MatchtradeService {
   private readonly api: AxiosInstance;
@@ -214,13 +216,15 @@ export class MatchtradeService {
       return [];
     }
   }
-  async createAndReturnAccountUuid(user: IUser): Promise<MatchTradeAccount> {
+  async createAndReturnAccountUuid(
+    user: IUser,
+    password = generateStrongPassword(),
+  ): Promise<MatchTradeAccount> {
     try {
       const accountExists = await this.isAccountExist(user.email);
       if (accountExists) {
         return accountExists;
       }
-      const password = generateStrongPassword();
       console.log({ password });
       const createdUser = await this.createMatchTradeAccount({
         email: user.email,
@@ -235,12 +239,21 @@ export class MatchtradeService {
         },
         addressDetails: {
           country: user.country.toString(),
-          state: "",
-          city: "",
-          address: "",
+          // state: "",
+          // city: "",
+          // address: "",
         },
       });
       await this.verifyEmail(createdUser?.uuid);
+      emailService.useEmailQueue({
+        to: createdUser.email,
+        subject: "Trading Platform Credentials",
+        html: AccountCredentialsTemplate({
+          user,
+          params: { password },
+        }),
+      });
+
       return {
         ...createdUser,
         password,
@@ -256,9 +269,12 @@ export class MatchtradeService {
     phaseStep?: number,
   ): Promise<NewMtrAccount> {
     try {
-      const userExists = await this.isAccountExist(user.email);
-      const accountUuid =
-        userExists?.uuid || (await this.createAndReturnAccountUuid(user))?.uuid;
+      if (!user.mtr_ref)
+        throw new ApplicationError(
+          "Failed to enroll for challenge",
+          httpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const accountUuid = user.mtr_ref;
 
       const phaseStepQuery =
         phaseStep !== undefined ? `&phaseStep=${phaseStep}` : "";
@@ -269,10 +285,7 @@ export class MatchtradeService {
         accountUuid,
       });
       console.log(response.data);
-      return {
-        ...response.data,
-        new_account: userExists ? false : true,
-      };
+      return response.data;
     } catch (error) {
       console.error("Error enrolling for challenge:", error);
       throw error;
