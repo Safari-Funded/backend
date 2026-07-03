@@ -185,8 +185,9 @@ export class AuthService {
 
     const cookieOptions = {
       httpOnly: true,
-      secure: IS_PROD,
-      sameSite: "lax" as const,
+      // secure: IS_PROD,
+      secure: true,
+      sameSite: "none" as const,
     };
 
     res.cookie("access_token", accessToken, {
