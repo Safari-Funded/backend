@@ -7,6 +7,7 @@ const envSchema = z.object({
   API_VERSION: z.string(),
   BACKEND_URL: z.string(),
   FRONTEND_URL: z.string(),
+  ALLOWED_ORIGINS: z.string(),
 
   // DB
   MONGO_URI: z.string(),
