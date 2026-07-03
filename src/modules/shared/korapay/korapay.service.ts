@@ -99,6 +99,27 @@ export class KorapayService {
       );
     }
   }
+  async getTransactionStatus(ref: string): Promise<{
+    ref: string;
+    amount: number;
+    currency: string;
+    charged_amount: number;
+    status: "success";
+  }> {
+    try {
+      const res = await this.api.get(`/charges/${ref}`);
+      const tx = res.data?.data;
+      return {
+        ref: tx.reference,
+        amount: tx.amount,
+        currency: tx.currency,
+        charged_amount: tx.amount_paid,
+        status: tx.status,
+      };
+    } catch (error) {
+      throw error;
+    }
+  }
 }
 
 export default new KorapayService();

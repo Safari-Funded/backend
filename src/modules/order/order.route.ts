@@ -3,6 +3,7 @@ import { IS_USER_AUTH } from "../../middlewares";
 import orderController from "./order.controller";
 
 export const orderRoutes = Router();
+orderRoutes.get("/lookup", orderController.lookupOrder);
 orderRoutes.get(
   "/gateways",
   IS_USER_AUTH(),

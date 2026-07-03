@@ -13,14 +13,16 @@ import { UserRequest } from "../../middlewares";
 import ChallengeType from "../challenge/models/challenge-types.model";
 import httpStatus from "http-status";
 import mongoose from "mongoose";
-import Payment from "../payment/models/payment.model";
-import Order from "./models/order.model";
+import Payment, { IPayment } from "../payment/models/payment.model";
+import Order, { OrderStatus } from "./models/order.model";
 import transactpayService from "../shared/transactpay/transactpay.service";
 import { PAYMENT_GATEWAYS } from "../payment/constants";
 import { ENV } from "../../config";
 import matchtradeService from "../shared/matchtrade/matchtrade.service";
 import userService from "../user/user.service";
 import applyDiscountToOrder from "../discount/apply-discount";
+import { IUser } from "../user/models";
+import paymentService from "../payment/payment.service";
 
 class OrderController {
   getPaymentGateways = useAsyncHandler(async (req: Request, res: Response) => {
@@ -29,7 +31,7 @@ class OrderController {
 
       return sendSuccess({
         res,
-        message: "Exchange rate retrieved",
+        message: "Gateways retrieved",
         data: gateways,
       });
     } catch (error) {
@@ -309,7 +311,7 @@ class OrderController {
         return { order: order[0], payment: payment[0] };
       });
 
-      const callbackUrl = `${ENV.FRONTEND_URL}/payment/purchase-callback/${result.order._id.toString()}_${body.payment_method}`;
+      const callbackUrl = `${ENV.FRONTEND_URL}/payment/purchase-callback/${result.order._id.toString()}`;
 
       let paymentData: any;
 
@@ -356,6 +358,61 @@ class OrderController {
       return sendError({ res, error });
     } finally {
       session.endSession();
+    }
+  });
+
+  lookupOrder = useAsyncHandler(async (req: Request, res: Response) => {
+    try {
+      const { reference } = z
+        .object({
+          reference: z.string().min(1),
+        })
+        .parse(req.query);
+
+      let order = await Order.findById(reference).populate<{
+        payment: IPayment;
+      }>("payment");
+
+      if (!order) {
+        throw new ApplicationError("Order not found", httpStatus.NOT_FOUND);
+      }
+
+      if (order.status === OrderStatus.PENDING) {
+        const orderId = order._id.toString();
+
+        let isSuccess = false;
+
+        if (order.payment.payment_method === PaymentMethod.TRANSACTPAY) {
+          const result = await transactpayService.verifyPayment(orderId);
+          isSuccess = result.status === "Successful";
+        }
+
+        if (order.payment.payment_method === PaymentMethod.KORAPAY) {
+          const result = await korapayService.getTransactionStatus(orderId);
+          console.log({ result });
+          isSuccess = result.status === "success";
+        }
+
+        if (isSuccess) {
+          await paymentService.processPaymentCharge(orderId);
+
+          order = await Order.findById(reference).populate<{
+            payment: IPayment;
+          }>("payment");
+
+          if (!order) {
+            throw new ApplicationError("Order not found", httpStatus.NOT_FOUND);
+          }
+        }
+      }
+
+      return sendSuccess({
+        res,
+        message: "Order status retrieved",
+        data: order,
+      });
+    } catch (error) {
+      return sendError({ res, error });
     }
   });
 }

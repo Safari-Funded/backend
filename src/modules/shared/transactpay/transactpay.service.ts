@@ -118,7 +118,7 @@ export class TransactpayService {
           reference,
         },
       );
-      return data;
+      return data.data;
     } catch (error: any) {
       const message =
         error?.response?.data?.message ||
