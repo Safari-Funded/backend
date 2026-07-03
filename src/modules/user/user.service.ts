@@ -24,7 +24,11 @@ export class UserService {
     }
   }
   async getUser(filter: QueryFilter<IUser>): Promise<IUser | null> {
-    return User.findOne(filter);
+    return User.findOne(filter).populate([
+      {
+        path: "avatar",
+      },
+    ]);
   }
   async updateUser(
     filter: QueryFilter<IUser>,
