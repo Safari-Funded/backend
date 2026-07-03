@@ -186,7 +186,7 @@ class OrderController {
         );
       }
 
-      if (!gateway.supported_currencies.includes(currency)) {
+      if (!gateway.supported_currencies.some((item) => item.id === currency)) {
         throw new ApplicationError(
           `Currency ${currency} not supported by ${gateway.label}`,
           httpStatus.BAD_REQUEST,
