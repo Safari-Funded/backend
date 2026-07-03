@@ -8,6 +8,7 @@
     "moduleResolution": "node",
     "noImplicitReturns": true,
     "esModuleInterop": true,
+    "skipLibCheck": true,
     "paths": {
       "@types/*": ["src/types/*"]
     }
