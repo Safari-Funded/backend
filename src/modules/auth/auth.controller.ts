@@ -95,7 +95,6 @@ export class AuthController {
   registerAccount = useAsyncHandler(async (req: Request, res: Response) => {
     const session = await mongoose.startSession();
     try {
-      session.startTransaction();
       const signupSchema = z
         .object({
           first_name: z
@@ -160,7 +159,7 @@ export class AuthController {
           httpStatus.CONFLICT,
         );
       }
-      const user = await session.withTransaction(async () => {
+      const { user, code } = await session.withTransaction(async () => {
         const [createdUser] = await User.create([body], { session });
 
         const hashedPass = await hashPassword(body.password);
@@ -180,24 +179,26 @@ export class AuthController {
           purpose: OtpPurpose.EMAIL_VERIFICATION,
         });
 
-        const mtr = await matchtradeService.createAndReturnAccountUuid(
-          createdUser,
-          body.password,
-        );
+        return {
+          user: createdUser,
+          code,
+        };
+      });
 
-        createdUser.mtr_ref = mtr.uuid;
-        await createdUser.save({ session });
+      const mtr = await matchtradeService.createAndReturnAccountUuid(
+        user,
+        body.password,
+      );
 
-        emailService.useEmailQueue({
-          to: createdUser.email,
-          subject: "Account Verification Code",
-          html: OtpTemplate({
-            user: createdUser,
-            params: { code },
-          }),
-        });
+      await userService.updateUser({ _id: user._id }, { mtr_ref: mtr.uuid });
 
-        return createdUser;
+      emailService.useEmailQueue({
+        to: user.email,
+        subject: "Account Verification Code",
+        html: OtpTemplate({
+          user,
+          params: { code },
+        }),
       });
       return sendSuccess({
         res,
@@ -205,7 +206,6 @@ export class AuthController {
         data: user,
       });
     } catch (error) {
-      await session.abortTransaction();
       return sendError({ res, error });
     } finally {
       session.endSession();
