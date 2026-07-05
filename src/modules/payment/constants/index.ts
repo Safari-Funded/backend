@@ -1,4 +1,3 @@
-import { symbol } from "zod";
 import { PaymentMethod } from "../models";
 
 export const PAYMENT_GATEWAYS = [
