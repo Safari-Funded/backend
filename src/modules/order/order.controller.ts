@@ -23,6 +23,7 @@ import userService from "../user/user.service";
 import applyDiscountToOrder from "../discount/apply-discount";
 import { IUser } from "../user/models";
 import paymentService from "../payment/payment.service";
+import openexchangeService from "../shared/openexchange/openexchange.service";
 
 class OrderController {
   getPaymentGateways = useAsyncHandler(async (req: Request, res: Response) => {
@@ -47,8 +48,8 @@ class OrderController {
 
       const { to_currency, amount } = querySchema.parse(req.query);
 
-      const result = await korapayService.getExchangeRate({
-        to_currency: to_currency.toUpperCase(),
+      const result = await openexchangeService.convert({
+        to: to_currency.toUpperCase(),
         amount,
       });
 
@@ -112,8 +113,8 @@ class OrderController {
                 to_amount: feeUsd,
                 rate: 1,
               }
-            : await korapayService.getExchangeRate({
-                to_currency: currency,
+            : await openexchangeService.convert({
+                to: currency,
                 amount: feeUsd,
               });
 
@@ -200,72 +201,69 @@ class OrderController {
         await userService.updateUser({ _id: user._id }, { mtr_ref: mtr.uuid });
       }
 
-      const result = await session.withTransaction(async () => {
-        const challenge = await ChallengeType.findById(
-          body.challenge_type,
-        ).session(session);
+      const challenge = await ChallengeType.findById(body.challenge_type);
 
-        if (!challenge) {
-          throw new ApplicationError(
-            "Challenge not found",
-            httpStatus.NOT_FOUND,
-          );
-        }
+      if (!challenge) {
+        throw new ApplicationError("Challenge not found", httpStatus.NOT_FOUND);
+      }
 
-        const priceConfig = challenge.price_config.find(
-          (p) => p.account_size === body.account_size,
+      const priceConfig = challenge.price_config.find(
+        (p) => p.account_size === body.account_size,
+      );
+
+      if (!priceConfig) {
+        throw new ApplicationError(
+          "Invalid account size for selected challenge",
+          httpStatus.BAD_REQUEST,
         );
+      }
 
-        if (!priceConfig) {
-          throw new ApplicationError(
-            "Invalid account size for selected challenge",
-            httpStatus.BAD_REQUEST,
-          );
-        }
+      const feeUsd = priceConfig.fee;
+      const baseExchange =
+        currency === "USD"
+          ? {
+              from_currency: "USD",
+              to_currency: "USD",
+              from_amount: 1,
+              to_amount: 1,
+              rate: 1,
+            }
+          : await openexchangeService.convert({
+              to: currency,
+              amount: feeUsd,
+            });
 
-        const feeUsd = priceConfig.fee;
+      const originalAmount = feeUsd * (baseExchange.rate ?? 1);
 
-        const baseExchange =
-          currency === "USD"
-            ? { rate: 1 }
-            : await korapayService.getExchangeRate({
-                to_currency: currency,
-                amount: 1,
-              });
+      let discountResult = null;
 
-        const originalAmount = feeUsd * (baseExchange.rate ?? 1);
+      if (body.discount_code) {
+        discountResult = await applyDiscountToOrder({
+          code: body.discount_code,
+          challengeTypeIds: [challenge._id.toString()],
+          accountSize: body.account_size,
+          originalAmount: feeUsd,
+        });
+      }
 
-        let discountResult = null;
+      const finalUsdAmount = discountResult?.final_amount ?? feeUsd;
+      const discountAmountUsd = discountResult?.discount_amount ?? 0;
+      const isGiveaway = Math.max(finalUsdAmount, 0) === 0;
+      const exchange =
+        currency === "USD" || isGiveaway
+          ? {
+              from_currency: "USD",
+              to_currency: "USD",
+              from_amount: finalUsdAmount,
+              to_amount: finalUsdAmount,
+              rate: 1,
+            }
+          : await openexchangeService.convert({
+              to: currency,
+              amount: finalUsdAmount,
+            });
 
-        if (body.discount_code) {
-          const toUsdRate =
-            currency === "USD" ? 1 : 1 / (baseExchange.rate ?? 1);
-
-          discountResult = await applyDiscountToOrder({
-            code: body.discount_code,
-            challengeTypeIds: [challenge._id.toString()],
-            accountSize: body.account_size,
-            originalAmount: feeUsd,
-          });
-        }
-
-        const finalUsdAmount = discountResult?.final_amount ?? feeUsd;
-        const discountAmountUsd = discountResult?.discount_amount ?? 0;
-
-        const exchange =
-          currency === "USD"
-            ? {
-                from_currency: "USD",
-                to_currency: "USD",
-                from_amount: finalUsdAmount,
-                to_amount: finalUsdAmount,
-                rate: 1,
-              }
-            : await korapayService.getExchangeRate({
-                to_currency: currency,
-                amount: finalUsdAmount,
-              });
-
+      const result = await session.withTransaction(async () => {
         const payment = await Payment.create(
           [
             {
@@ -274,8 +272,8 @@ class OrderController {
               original_amount: originalAmount,
               original_amount_usd: feeUsd,
 
-              amount: exchange.to_amount,
-              amount_usd: finalUsdAmount,
+              amount: isGiveaway ? 0 : exchange.to_amount,
+              amount_usd: isGiveaway ? 0 : finalUsdAmount,
 
               exchange_rate: exchange.rate ?? 1,
               currency,
@@ -283,7 +281,9 @@ class OrderController {
               amount_discount: discountAmountUsd,
               discount_code: body.discount_code,
 
-              payment_method: body.payment_method,
+              payment_method: isGiveaway
+                ? PaymentMethod.GIVEAWAY
+                : body.payment_method,
             },
           ],
           { session },
@@ -308,14 +308,20 @@ class OrderController {
           { session },
         );
 
-        return { order: order[0], payment: payment[0] };
+        return {
+          order: order[0],
+          payment: payment[0],
+        };
       });
 
       const callbackUrl = `${ENV.FRONTEND_URL}/payment/purchase-callback/${result.order._id.toString()}`;
 
       let paymentData: any;
-
-      if (body.payment_method === PaymentMethod.TRANSACTPAY) {
+      if (isGiveaway) {
+        paymentData = callbackUrl;
+        await paymentService.processPaymentCharge(result.order._id.toString());
+      }
+      if (!isGiveaway && body.payment_method === PaymentMethod.TRANSACTPAY) {
         paymentData = await transactpayService.createPayment({
           customer: {
             firstname: user.first_name,
@@ -336,7 +342,7 @@ class OrderController {
         });
       }
 
-      if (body.payment_method === PaymentMethod.KORAPAY) {
+      if (!isGiveaway && body.payment_method === PaymentMethod.KORAPAY) {
         paymentData = await korapayService.initKoraCheckout({
           user,
           reference: result.order._id.toString(),
@@ -357,7 +363,7 @@ class OrderController {
     } catch (error) {
       return sendError({ res, error });
     } finally {
-      session.endSession();
+      await session.endSession();
     }
   });
 

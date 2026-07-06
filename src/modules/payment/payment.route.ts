@@ -4,3 +4,7 @@ import paymentController from "./payment.controller";
 
 export const paymentRoutes = Router();
 paymentRoutes.post("/webhook/korapay", paymentController.handleKorapayWebhook);
+paymentRoutes.post(
+  "/webhook/transactpay",
+  paymentController.handleTransactpayWebhook,
+);

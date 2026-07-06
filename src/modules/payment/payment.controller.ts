@@ -4,12 +4,15 @@ import {
   sendError,
   sendSuccess,
   useAsyncHandler,
+  useLogger,
 } from "../../handlers";
 import crypto from "crypto";
 import { ENV } from "../../config";
 import httpStatus from "http-status";
 import { IKorapayCheckoutWebhookPayload } from "../shared/korapay/types";
 import { paymentQueue } from "./payment.queue";
+import { ITransactPayOrderPaymentResponse } from "../shared/transactpay/types";
+import transactpayService from "../shared/transactpay/transactpay.service";
 class PaymentController {
   handleKorapayWebhook = useAsyncHandler(
     async (req: Request, res: Response) => {
@@ -28,6 +31,34 @@ class PaymentController {
           });
           console.log(
             { reference: body.data.reference },
+            "Payment Queued for processing",
+          );
+        }
+        return sendSuccess({ res, message: "Webhook received", data: {} });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  handleTransactpayWebhook = useAsyncHandler(
+    async (req: Request, res: Response) => {
+      try {
+        const webhookData = req.body
+          .data as unknown as ITransactPayOrderPaymentResponse;
+        if (!webhookData)
+          throw new ApplicationError("No webhook data", httpStatus.BAD_REQUEST);
+        const paymentConfirmation = await transactpayService.verifyPayment(
+          webhookData.orderReference,
+        );
+        if (
+          paymentConfirmation &&
+          paymentConfirmation.status === "Successful"
+        ) {
+          await paymentQueue.add("processCharge", {
+            reference: webhookData.orderReference,
+          });
+          console.log(
+            { reference: webhookData.orderReference },
             "Payment Queued for processing",
           );
         }

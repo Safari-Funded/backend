@@ -44,6 +44,9 @@ const envSchema = z.object({
   KORAPAY_SK: z.string(),
   KORAPAY_ENC: z.string(),
   KORAPAY_API_URL: z.string(),
+
+  // Openexchange
+  OPEN_EXCHANGE_RATES_ID: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {

@@ -100,10 +100,12 @@ const applyDiscountToOrder = async ({
     }
   }
 
+  const safeOriginal = Math.max(0, Number(originalAmount.toFixed(2)));
+
   let discountAmount = 0;
 
   if (discount.type === DiscountType.PERCENTAGE) {
-    discountAmount = (originalAmount * discount.value) / 100;
+    discountAmount = (safeOriginal * discount.value) / 100;
 
     if (discount.max_discount_amount != null) {
       discountAmount = Math.min(discountAmount, discount.max_discount_amount);
@@ -114,12 +116,14 @@ const applyDiscountToOrder = async ({
     discountAmount = discount.value;
   }
 
-  discountAmount = Math.min(discountAmount, originalAmount);
+  discountAmount = Math.min(discountAmount, safeOriginal);
+
+  const finalAmount = Math.max(0, safeOriginal - discountAmount);
 
   return {
-    original_amount: originalAmount,
+    original_amount: safeOriginal,
     discount_amount: discountAmount,
-    final_amount: originalAmount - discountAmount,
+    final_amount: finalAmount,
     discount: {
       _id: discount._id,
       code: discount.code,
