@@ -77,7 +77,7 @@ export class KorapayService {
         currency: payload.currency,
         redirect_url: payload.callback_url,
         reference: payload.reference,
-        narration: "WFunded Checkout",
+        narration: "Safari Markets Checkout",
         notification_url: `${ENV.BACKEND_URL}/${ENV.API_VERSION}/payment/webhook/korapay`,
         customer: {
           email: payload.user.email,
