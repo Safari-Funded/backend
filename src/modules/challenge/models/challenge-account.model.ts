@@ -30,6 +30,7 @@ export interface IChallengeAccount extends HydratedDocument<
 
     end_of_day_balance_snapshot: number;
     is_ready_for_evaluation: boolean;
+    last_synced_at: Date;
 
     challenge_targets: {
       max_daily_loss: number;
@@ -137,6 +138,11 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
       default: false,
     },
 
+    last_synced_at: {
+      type: Date,
+      default: null,
+      index: true,
+    },
     challenge_targets: {
       type: ChallengeTargetsSchema,
       required: true,

@@ -97,6 +97,11 @@ export interface MatchTradePropPagination {
   number: number;
   size: number;
 }
+export type IMtrPropTradingAccess =
+  | "FULL"
+  | "CLOSE_ONLY"
+  | "TRADING_DISABLED"
+  | "TRADING_AND_LOGIN_DISABLED";
 export interface IMtrBulkAccountItem {
   login: number;
   email: string;
@@ -104,11 +109,7 @@ export interface IMtrBulkAccountItem {
   leverage: number;
   created: string;
   accountType: string;
-  access:
-    | "FULL"
-    | "CLOSE_ONLY"
-    | "TRADING_DISABLED"
-    | "TRADING_AND_LOGIN_DISABLED";
+  access: IMtrPropTradingAccess;
   financeInfo: MatchTradeFinanceInfo;
 }
 export interface IMtrTradingAccount {
