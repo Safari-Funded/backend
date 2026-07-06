@@ -6,12 +6,24 @@ import ChallengeAccount, {
   ChallengeAccountStatus,
 } from "../models/challenge-account.model";
 import matchtradeService from "../../shared/matchtrade/matchtrade.service";
+import { useLogger } from "../../../handlers";
+
+const logger = useLogger;
+const schedulerQueue = createQueue("account-sync-scheduler");
 
 export const startAccountSyncScheduler = async () => {
-  console.log("🟡 [Scheduler] Initializing account sync scheduler...");
+  logger.info(
+    { event: "scheduler_init" },
+    "Initializing account sync scheduler",
+  );
+
   const existing = await schedulerQueue.getRepeatableJobs();
 
-  console.log(`📌 [Scheduler] Existing repeat jobs: ${existing.length}`);
+  logger.info(
+    { event: "scheduler_existing_jobs", count: existing.length },
+    "Existing repeatable jobs fetched",
+  );
+
   await schedulerQueue.add(
     "schedule-sync",
     {},
@@ -22,16 +34,18 @@ export const startAccountSyncScheduler = async () => {
       removeOnComplete: true,
     },
   );
-  console.log("🟢 [Scheduler] Repeat job registered (every 5 minutes)");
+
+  logger.info({ event: "scheduler_registered" }, "Repeat job registered");
 };
-const schedulerQueue = createQueue("account-sync-scheduler");
 
 export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
   "account-sync-scheduler",
   async (job: Job) => {
-    console.log(`🚀 [Scheduler Worker] Job started: ${job.id}`);
+    logger.info(
+      { event: "scheduler_job_start", jobId: job.id },
+      "Scheduler job started",
+    );
 
-    // 1. Get active challenge accounts
     const oneMinuteAgo = new Date(Date.now() - 60 * 1000);
 
     const accounts = await ChallengeAccount.find({
@@ -44,18 +58,19 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
       .sort({ created_at: -1 })
       .select("login mtr_uuid");
 
-    console.log(`📦 Found ${accounts.length} active accounts`);
+    logger.info(
+      { event: "accounts_fetched", count: accounts.length },
+      "Active accounts fetched",
+    );
 
     if (!accounts.length) return;
 
     const logins = accounts.map((a) => a.login);
 
-    // 2. Fetch MatchTrade bulk data
     const mtrAccounts = await matchtradeService.getBulkPropAccounts({
       logins,
     });
 
-    // 3. Map by login for O(1) lookup
     const mtrMap = new Map<number, (typeof mtrAccounts)[number]>();
 
     for (const acc of mtrAccounts) {
@@ -64,12 +79,14 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
 
     let queued = 0;
 
-    // 4. Merge + enqueue
     for (const acc of accounts) {
       const mtr = mtrMap.get(acc.login);
 
       if (!mtr) {
-        console.warn(`⚠️ No MatchTrade data for login ${acc.login}`);
+        logger.warn(
+          { event: "missing_mtr_account", login: acc.login },
+          "No MatchTrade data found",
+        );
         continue;
       }
 
@@ -84,7 +101,15 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
       queued++;
     }
 
-    console.log(`✅ Enqueued ${queued} enriched account sync jobs`);
+    logger.info(
+      {
+        event: "accounts_queued",
+        queued,
+        total: accounts.length,
+        jobId: job.id,
+      },
+      "Account sync jobs enqueued",
+    );
   },
   {
     connection: redisClient,

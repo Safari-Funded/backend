@@ -2,6 +2,9 @@ import { Job } from "bullmq";
 import { createWorker } from "./../../../infra";
 import ChallengeAccount from "../models/challenge-account.model";
 import { IEnqueueAccounForSync } from "../queues";
+import { useLogger } from "../../../handlers";
+
+const logger = useLogger;
 
 export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
   "account-sync",
@@ -10,15 +13,28 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
 
     const { accountId, balance, equity } = job.data;
 
-    console.log(`\n🚀 [AccountSync] Job started`);
-    console.log(`🆔 Job ID: ${job.id}`);
-    console.log(`📦 Account ID: ${accountId}`);
+    logger.info(
+      {
+        event: "account_sync_start",
+        jobId: job.id,
+        accountId,
+      },
+      "Account sync started",
+    );
 
     try {
       const account = await ChallengeAccount.findById(accountId);
 
       if (!account) {
-        console.warn(`⚠️ Account not found, skipping`);
+        logger.warn(
+          {
+            event: "account_not_found",
+            accountId,
+            jobId: job.id,
+          },
+          "Account not found, skipping sync",
+        );
+
         return;
       }
 
@@ -34,15 +50,39 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
         },
       );
 
-      console.log(
-        `✅ Updated account ${account.login} | balance=${balance} equity=${equity}`,
+      logger.info(
+        {
+          event: "account_sync_success",
+          accountId,
+          login: account.login,
+          balance,
+          equity,
+        },
+        "Account updated successfully",
       );
 
-      console.log(`⏱ Completed in ${Date.now() - startTime}ms`);
+      logger.info(
+        {
+          event: "account_sync_duration",
+          jobId: job.id,
+          durationMs: Date.now() - startTime,
+        },
+        "Sync completed",
+      );
 
       return;
     } catch (err: any) {
-      console.error(`❌ MTR failed`, err?.message || err);
+      logger.error(
+        {
+          event: "account_sync_failed",
+          jobId: job.id,
+          accountId,
+          error: err?.message,
+          stack: err?.stack,
+        },
+        "Account sync failed",
+      );
+
       return;
     }
   },
