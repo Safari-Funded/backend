@@ -3,6 +3,7 @@ import { createWorker } from "./../../../infra";
 import ChallengeAccount from "../models/challenge-account.model";
 import { IEnqueueAccounForSync } from "../queues";
 import { useLogger } from "../../../handlers";
+import matchtradeService from "../../shared/matchtrade/matchtrade.service";
 
 const logger = useLogger;
 
@@ -25,7 +26,7 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
     try {
       const account = await ChallengeAccount.findById(accountId);
 
-      if (!account) {
+      if (!account || !account.mtr_uuid) {
         logger.warn(
           {
             event: "account_not_found",
@@ -37,6 +38,9 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
 
         return;
       }
+      const challengeStats = await matchtradeService.getTradingTargets(
+        account.mtr_uuid,
+      );
 
       await ChallengeAccount.updateOne(
         { _id: accountId },
@@ -46,6 +50,24 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
             equity,
             last_synced_at: new Date(),
             updated_at: new Date(),
+            days_traded: challengeStats.daysTraded,
+            challenge_progress: {
+              days_traded: challengeStats.daysTraded,
+              active_days: challengeStats.activeDays,
+              profit: challengeStats.profit ?? null,
+              max_daily_loss: {
+                current: challengeStats.maxDailyLoss.current,
+                target: challengeStats.maxDailyLoss.target,
+              },
+              max_loss: {
+                current: challengeStats.maxLoss.current,
+                target: challengeStats.maxLoss.target,
+              },
+              profit_target: {
+                current: challengeStats.profitTarget.current,
+                target: challengeStats.profitTarget.target,
+              },
+            },
           },
         },
       );

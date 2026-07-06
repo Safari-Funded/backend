@@ -66,6 +66,7 @@ export class PaymentService {
 
               end_of_day_balance_snapshot:
                 enrolment.challengeDetails.endOfDayBalanceSnapshot,
+
               is_ready_for_evaluation: false,
 
               challenge_targets: {
@@ -84,11 +85,34 @@ export class PaymentService {
                   enrolment.challengeDetails.challengeTargets
                     .profitTargetEquityLevel,
               },
+
+              challenge_progress: {
+                days_traded: 0,
+                active_days: 0,
+
+                profit: 0,
+
+                max_daily_loss: {
+                  current: 0,
+                  target:
+                    enrolment.challengeDetails.challengeTargets.maxDailyLoss,
+                },
+
+                max_loss: {
+                  current: 0,
+                  target: enrolment.challengeDetails.challengeTargets.maxLoss,
+                },
+
+                profit_target: {
+                  current: 0,
+                  target:
+                    enrolment.challengeDetails.challengeTargets.profitTarget,
+                },
+              },
             },
           ],
           { session },
         );
-
         await Order.updateOne(
           { _id: order._id },
           {

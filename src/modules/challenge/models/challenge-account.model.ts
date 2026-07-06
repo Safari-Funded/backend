@@ -9,6 +9,44 @@ export enum ChallengeAccountStatus {
   BREACHED = "breached",
   CLOSED = "closed",
 }
+
+const ChallengeTargetsSchema = new Schema(
+  {
+    max_daily_loss: { type: Number, required: true },
+    max_loss: { type: Number, required: true },
+    profit_target: { type: Number, required: true },
+    max_daily_loss_equity_level: { type: Number, required: true },
+    max_loss_equity_level: { type: Number, required: true },
+    profit_target_equity_level: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
+const ChallengeProgressSchema = new Schema(
+  {
+    days_traded: { type: Number, default: 0 },
+    active_days: { type: Number, default: 0 },
+
+    profit: { type: Number, default: null },
+
+    max_daily_loss: {
+      current: { type: Number, default: 0 },
+      target: { type: Number },
+    },
+
+    max_loss: {
+      current: { type: Number, default: 0 },
+      target: { type: Number },
+    },
+
+    profit_target: {
+      current: { type: Number, default: 0 },
+      target: { type: Number },
+    },
+  },
+  { _id: false },
+);
+
 export interface IChallengeAccount extends HydratedDocument<
   {
     user: Types.ObjectId;
@@ -30,7 +68,8 @@ export interface IChallengeAccount extends HydratedDocument<
 
     end_of_day_balance_snapshot: number;
     is_ready_for_evaluation: boolean;
-    last_synced_at: Date;
+
+    last_synced_at?: Date | null;
 
     challenge_targets: {
       max_daily_loss: number;
@@ -41,22 +80,32 @@ export interface IChallengeAccount extends HydratedDocument<
       max_loss_equity_level: number;
       profit_target_equity_level: number;
     };
+
+    challenge_progress?: {
+      days_traded?: number;
+      active_days?: number;
+
+      profit?: number | null;
+
+      max_daily_loss?: {
+        current?: number;
+        target?: number;
+      };
+
+      max_loss?: {
+        current?: number;
+        target?: number;
+      };
+
+      profit_target?: {
+        current?: number;
+        target?: number;
+      };
+    } | null;
   } & ITimestamps
 > {}
 
 export interface IChallengeAccountModel extends Model<IChallengeAccount> {}
-
-const ChallengeTargetsSchema = new Schema(
-  {
-    max_daily_loss: { type: Number, required: true },
-    max_loss: { type: Number, required: true },
-    profit_target: { type: Number, required: true },
-    max_daily_loss_equity_level: { type: Number, required: true },
-    max_loss_equity_level: { type: Number, required: true },
-    profit_target_equity_level: { type: Number, required: true },
-  },
-  { _id: false },
-);
 
 const ChallengeAccountSchema = new Schema<IChallengeAccount>(
   {
@@ -140,12 +189,18 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
 
     last_synced_at: {
       type: Date,
-      default: null,
       index: true,
+      default: null,
     },
+
     challenge_targets: {
       type: ChallengeTargetsSchema,
       required: true,
+    },
+
+    challenge_progress: {
+      type: ChallengeProgressSchema,
+      default: null,
     },
   },
   {
