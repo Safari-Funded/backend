@@ -15,6 +15,7 @@ import {
   CreateMatchTradeUserAccount,
   IMatchTradePropAccount,
   IMtrBulkAccountItem,
+  IMtrTradingAccount,
   IMtrTradingTargets,
   MatchTradeAccount,
   MatchTradeAccountInfo,
@@ -160,6 +161,17 @@ export class MatchtradeService {
     } catch (error) {
       throw error;
     }
+  }
+  async getTradingAccountByLogin(
+    login_id: number,
+  ): Promise<IMtrTradingAccount> {
+    const response = await this.api.get(`/v1/trading-account`, {
+      params: {
+        systemUuid: MatchTradeSystemUuid,
+        login: login_id,
+      },
+    });
+    return response.data;
   }
   async getSinglePropTradingAccount(
     accountUuid: string,

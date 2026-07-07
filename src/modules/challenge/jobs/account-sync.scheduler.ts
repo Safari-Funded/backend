@@ -75,9 +75,6 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
     const mtrMap = new Map<number, (typeof mtrAccounts)[number]>();
 
     for (const acc of mtrAccounts) {
-      if (acc.login === 935518) {
-        console.log(acc);
-      }
       mtrMap.set(acc.login, acc);
     }
 

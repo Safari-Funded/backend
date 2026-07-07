@@ -133,5 +133,26 @@ export class KycService {
       throw new Error(error?.message || "An unexpected error occurred.");
     }
   }
+  async isKycCompleted(userId: string): Promise<boolean> {
+    const kycs = await UserKyc.find({
+      user: userId,
+    }).select("type status");
+
+    const requiredKycTypes = [
+      KycType.GOVERNMENT_ID,
+      KycType.PROOF_OF_ADDRESS,
+      KycType.LIVENESS,
+    ];
+
+    const kycStatusMap = new Map<KycType, KycStatus>();
+
+    kycs.forEach((kyc) => {
+      kycStatusMap.set(kyc.type, kyc.status);
+    });
+
+    return requiredKycTypes.every(
+      (type) => kycStatusMap.get(type) === KycStatus.APPROVED,
+    );
+  }
 }
 export default new KycService();

@@ -46,13 +46,17 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
       const challengeStats = await matchtradeService.getTradingTargets(
         account.mtr_uuid,
       );
-      const isBreached = job.data.access === "TRADING_DISABLED";
+      const hasBreachedMaxLoss =
+        challengeStats.maxLoss.current >= challengeStats.maxLoss.target;
+      const hasBreachedMaxDailyLoss =
+        challengeStats.maxDailyLoss.current >=
+        challengeStats.maxDailyLoss.target;
+      const isBreached = hasBreachedMaxLoss || hasBreachedMaxDailyLoss;
       const hasReachedProfitTarget =
         challengeStats.profitTarget.current >=
         challengeStats.profitTarget.target;
       const isPassed =
         account.phase !== ChallengePhases.FUNDED && hasReachedProfitTarget;
-
       await ChallengeAccount.updateOne(
         { _id: accountId },
         {

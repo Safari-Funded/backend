@@ -3,6 +3,7 @@ import { ITimestamps } from "../../shared/types";
 import { IChallengeType } from "../../challenge/models";
 import { IOrder } from "../../order/models";
 import { ChallengePhases } from "../../challenge/types";
+import { IUser } from "../../user/models";
 
 export enum ChallengeAccountStatus {
   ACTIVE = "active",
@@ -84,7 +85,7 @@ const ChallengePhaseHistorySchema = new Schema(
 
 export interface IChallengeAccount extends HydratedDocument<
   {
-    user: Types.ObjectId;
+    user: Types.ObjectId | IUser;
 
     challenge_type: Types.ObjectId | IChallengeType;
     order: Types.ObjectId | IOrder;
@@ -106,6 +107,7 @@ export interface IChallengeAccount extends HydratedDocument<
 
     last_synced_at?: Date | null;
     breached_at?: Date | null;
+    funded_at?: Date | null;
 
     challenge_targets: {
       max_daily_loss: number;
@@ -145,7 +147,9 @@ export interface IChallengeAccount extends HydratedDocument<
       status: ChallengeAccountStatus;
       completed_at: Date;
     }[];
-  } & ITimestamps
+  } & ITimestamps & {
+      last_payout_date?: Date | null;
+    }
 > {}
 
 export interface IChallengeAccountModel extends Model<IChallengeAccount> {}
@@ -236,6 +240,11 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
       default: null,
     },
     breached_at: {
+      type: Date,
+      index: true,
+      default: null,
+    },
+    funded_at: {
       type: Date,
       index: true,
       default: null,

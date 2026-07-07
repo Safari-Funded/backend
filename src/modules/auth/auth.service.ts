@@ -7,7 +7,7 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { ApplicationError } from "../../handlers";
 import httpStatus from "http-status";
-import { generateNumericCode } from "../../helpers";
+import { comparePassword, generateNumericCode } from "../../helpers";
 import { ENV, IS_PROD } from "../../config";
 import { Response } from "express";
 export class AuthService {
@@ -287,6 +287,24 @@ export class AuthService {
     );
 
     return true;
+  }
+  async isPasswordValid(payload: { userId: string; password: string }) {
+    const userAuth = await this.getUserAuth({
+      user: payload.userId,
+    });
+    if (!userAuth) {
+      throw new ApplicationError(
+        "Could not authneticate",
+        httpStatus.UNAUTHORIZED,
+      );
+    }
+    const isValid = await comparePassword({
+      password: payload.password,
+      hashedPassword: userAuth.password,
+    });
+    if (!isValid) {
+      throw new ApplicationError("Incorrect Password", httpStatus.UNAUTHORIZED);
+    }
   }
 }
 export default new AuthService();
