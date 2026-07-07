@@ -47,6 +47,41 @@ const ChallengeProgressSchema = new Schema(
   { _id: false },
 );
 
+const ChallengePhaseHistorySchema = new Schema(
+  {
+    phase: {
+      type: String,
+      enum: Object.values(ChallengePhases),
+      required: true,
+    },
+
+    target: {
+      type: Number,
+      required: true,
+    },
+
+    achieved: {
+      type: Number,
+      required: true,
+    },
+
+    status: {
+      type: String,
+      enum: Object.values(ChallengeAccountStatus),
+      required: true,
+    },
+
+    completed_at: {
+      type: Date,
+      required: true,
+      default: Date.now,
+    },
+  },
+  {
+    _id: false,
+  },
+);
+
 export interface IChallengeAccount extends HydratedDocument<
   {
     user: Types.ObjectId;
@@ -103,6 +138,13 @@ export interface IChallengeAccount extends HydratedDocument<
         target?: number;
       };
     } | null;
+    phase_history: {
+      phase: ChallengePhases;
+      target: number;
+      achieved: number;
+      status: ChallengeAccountStatus;
+      completed_at: Date;
+    }[];
   } & ITimestamps
 > {}
 
@@ -207,6 +249,10 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
     challenge_progress: {
       type: ChallengeProgressSchema,
       default: null,
+    },
+    phase_history: {
+      type: [ChallengePhaseHistorySchema],
+      default: [],
     },
   },
   {

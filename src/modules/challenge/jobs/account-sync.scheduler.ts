@@ -54,6 +54,7 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
         { last_synced_at: { $exists: false } },
         { last_synced_at: { $lt: oneMinuteAgo } },
       ],
+      is_ready_for_evaluation: false,
     })
       .sort({ created_at: -1 })
       .select("login mtr_uuid");
