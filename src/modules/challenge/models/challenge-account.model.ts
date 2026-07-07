@@ -70,6 +70,7 @@ export interface IChallengeAccount extends HydratedDocument<
     is_ready_for_evaluation: boolean;
 
     last_synced_at?: Date | null;
+    breached_at?: Date | null;
 
     challenge_targets: {
       max_daily_loss: number;
@@ -188,6 +189,11 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
     },
 
     last_synced_at: {
+      type: Date,
+      index: true,
+      default: null,
+    },
+    breached_at: {
       type: Date,
       index: true,
       default: null,

@@ -1,9 +1,13 @@
 import { Job } from "bullmq";
 import { createWorker } from "./../../../infra";
-import ChallengeAccount from "../models/challenge-account.model";
+import ChallengeAccount, {
+  ChallengeAccountStatus,
+} from "../models/challenge-account.model";
 import { IEnqueueAccounForSync } from "../queues";
 import { useLogger } from "../../../handlers";
 import matchtradeService from "../../shared/matchtrade/matchtrade.service";
+import { IS_DEV } from "../../../config";
+import { ChallengePhases } from "../types";
 
 const logger = useLogger;
 
@@ -24,6 +28,7 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
     );
 
     try {
+      if (IS_DEV) return;
       const account = await ChallengeAccount.findById(accountId);
 
       if (!account || !account.mtr_uuid) {
@@ -41,6 +46,12 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
       const challengeStats = await matchtradeService.getTradingTargets(
         account.mtr_uuid,
       );
+      const isBreached = job.data.access === "TRADING_DISABLED";
+      const hasReachedProfitTarget =
+        challengeStats.profitTarget.current >=
+        challengeStats.profitTarget.target;
+      const isPassed =
+        account.phase !== ChallengePhases.FUNDED && hasReachedProfitTarget;
 
       await ChallengeAccount.updateOne(
         { _id: accountId },
@@ -51,6 +62,13 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
             last_synced_at: new Date(),
             updated_at: new Date(),
             days_traded: challengeStats.daysTraded,
+            ...(isBreached && {
+              status: ChallengeAccountStatus.BREACHED,
+              breached_at: new Date(),
+            }),
+            ...(isPassed && {
+              is_ready_for_evaluation: true,
+            }),
             challenge_progress: {
               days_traded: challengeStats.daysTraded,
               active_days: challengeStats.activeDays,

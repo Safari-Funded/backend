@@ -11,6 +11,11 @@ challengeRoutes.get(
   challengeController.getChallengeAccounts,
 );
 challengeRoutes.get(
+  "/accounts/via-login/:login",
+  IS_USER_AUTH(),
+  challengeController.getChallengeAccountByLogin,
+);
+challengeRoutes.get(
   "/accounts/:account_id",
   IS_USER_AUTH(),
   challengeController.getChallengeAccount,

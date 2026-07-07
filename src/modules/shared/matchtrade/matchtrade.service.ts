@@ -13,6 +13,7 @@ import {
 import {
   ChangeMatchTradePassword,
   CreateMatchTradeUserAccount,
+  IMatchTradePropAccount,
   IMtrBulkAccountItem,
   IMtrTradingTargets,
   MatchTradeAccount,
@@ -72,7 +73,7 @@ export class MatchtradeService {
   }
   async isAccountExist(email: string): Promise<MatchTradeAccount | null> {
     try {
-      const response = await this.api.get(`/accounts/by-email/${email}`);
+      const response = await this.api.get(`/v1/accounts/by-email/${email}`);
       return response.data;
     } catch (error: any) {
       console.error(
@@ -85,7 +86,7 @@ export class MatchtradeService {
 
   private async verifyEmail(accountUuid: string) {
     try {
-      const response = await this.api.patch(`/accounts/${accountUuid}`, {
+      const response = await this.api.patch(`/v1/accounts/${accountUuid}`, {
         verificationStatus: "VERIFIED",
       });
       return response.data;
@@ -98,7 +99,7 @@ export class MatchtradeService {
     createDto: CreateMatchTradeUserAccount,
   ): Promise<MatchTradeAccount> {
     try {
-      const response = await this.api.post("/accounts", createDto);
+      const response = await this.api.post("/v1/accounts", createDto);
       return response.data;
     } catch (error: any) {
       console.error("Error creating MatchTrade account:", error?.message);
@@ -109,7 +110,7 @@ export class MatchtradeService {
     try {
       const user = await this.isAccountExist(updateDto.email);
       if (user) {
-        await this.api.post(`/change-password`, {
+        await this.api.post(`/v1/change-password`, {
           accountUuid: user?.uuid,
           newPassword: updateDto.newPassword,
         });
@@ -138,7 +139,7 @@ export class MatchtradeService {
       const start = startOfDay(new Date(from));
       params.from = format(new Date(start), "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
     }
-    const response = await this.api.get("/trading-accounts", { params });
+    const response = await this.api.get("/v1/trading-accounts", { params });
     const { content, ...others } = response.data;
     const data = {
       accounts: content,
@@ -151,10 +152,22 @@ export class MatchtradeService {
     }
   }
   async getSingleTradingAccount(
-    accountId: string,
+    accountUuid: string,
   ): Promise<MatchTradeAccountInfo | null> {
     try {
-      const response = await this.api.get(`/prop/accounts/${accountId}`);
+      const response = await this.api.get(`/v1/prop/accounts/${accountUuid}`);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  }
+  async getSinglePropTradingAccount(
+    accountUuid: string,
+  ): Promise<IMatchTradePropAccount | null> {
+    try {
+      const response = await this.api.get(
+        `/v2/prop/prop-accounts/${accountUuid}`,
+      );
       return response.data;
     } catch (error) {
       throw error;
@@ -181,7 +194,7 @@ export class MatchtradeService {
         params.from = format(new Date(start), "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
       }
 
-      const response = await this.api.get("/prop/accounts", { params });
+      const response = await this.api.get("/v1/prop/accounts", { params });
       const { content, ...others } = response.data;
       const data = {
         propAccounts: content,
@@ -203,7 +216,7 @@ export class MatchtradeService {
     logins?: number[];
   }): Promise<IMtrBulkAccountItem[]> {
     try {
-      const { data } = await this.api.post("/trading-accounts", {
+      const { data } = await this.api.post("/v1/trading-accounts", {
         systemUuid: MatchTradeSystemUuid,
         logins,
         includeLocked: true,
@@ -285,7 +298,7 @@ export class MatchtradeService {
 
       const phaseStepQuery =
         phaseStep !== undefined ? `&phaseStep=${phaseStep}` : "";
-      const url = `/prop/accounts?instantlyActive=true${phaseStepQuery}`;
+      const url = `/v1/prop/accounts?instantlyActive=true${phaseStepQuery}`;
       console.log(url);
       const response = await this.api.post(url, {
         challengeId,
@@ -298,9 +311,9 @@ export class MatchtradeService {
       throw error;
     }
   }
-  async getTradingTargets(accountId: string): Promise<IMtrTradingTargets> {
+  async getTradingTargets(accountUuid: string): Promise<IMtrTradingTargets> {
     const response = await this.api.get(
-      `/prop/accounts/${accountId}/challenge-statistics`,
+      `/v1/prop/accounts/${accountUuid}/challenge-statistics`,
     );
     return response.data;
   }

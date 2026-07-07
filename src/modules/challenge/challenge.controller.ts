@@ -15,6 +15,7 @@ import challengeService from "./challenge.service";
 import { IChallengeAccount, IChallengeType } from "./models";
 import { ChallengeGroup, ChallengePhases } from "./types";
 import { UserRequest } from "../../middlewares";
+import matchtradeService from "../shared/matchtrade/matchtrade.service";
 
 export class ChallengeController {
   createChallengeType = useAsyncHandler(async (req: Request, res: Response) => {
@@ -143,6 +144,35 @@ export class ChallengeController {
           _id: params.account_id,
         };
         const result = await challengeService.getChallengeAccount(filters);
+        if (!result) {
+          throw new ApplicationError("Account not found", httpStatus.NOT_FOUND);
+        }
+        return sendSuccess({
+          res,
+          message: "Challenge Account Retrieved",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getChallengeAccountByLogin = useAsyncHandler(
+    async (req: UserRequest, res: Response) => {
+      try {
+        const params = z
+          .object({
+            login: z.string().min(1),
+          })
+          .parse(req.params);
+        const filters: QueryFilter<IChallengeAccount> = {
+          user: req.user!._id,
+          login: Number(params.login),
+        };
+        const result = await challengeService.getChallengeAccount(filters);
+        if (!result) {
+          throw new ApplicationError("Account not found", httpStatus.NOT_FOUND);
+        }
         return sendSuccess({
           res,
           message: "Challenge Account Retrieved",

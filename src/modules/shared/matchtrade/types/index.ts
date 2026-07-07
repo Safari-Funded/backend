@@ -83,6 +83,21 @@ export interface MatchTradeAccountInfo {
   status: MatchTradeAccountState | MatchTradeAccountStatus;
   tradingDays: number;
 }
+export interface IMatchTradePropAccount {
+  uuid: string;
+  login: number;
+  name: string;
+  email: string;
+  crmAccountUuid: string;
+  created: string;
+  updated: string;
+  challengeName: string;
+  challengeUuid: string;
+  phaseName: string;
+  phaseStep: number;
+  status: MatchTradeAccountStatus;
+  readyForEvaluation: boolean;
+}
 export interface MatchTradePropList {
   propAccounts: MatchTradeAccountInfo[];
   pagination: MatchTradePropPagination;
