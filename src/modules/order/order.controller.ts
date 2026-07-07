@@ -1,9 +1,11 @@
 import { Request, Response } from "express";
 import {
   ApplicationError,
+  paginationSchema,
   sendError,
   sendSuccess,
   useAsyncHandler,
+  usePaginate,
 } from "../../handlers";
 import z from "zod";
 import korapayService from "../shared/korapay/korapay.service";
@@ -13,8 +15,11 @@ import { UserRequest } from "../../middlewares";
 import ChallengeType from "../challenge/models/challenge-types.model";
 import httpStatus from "http-status";
 import mongoose from "mongoose";
-import Payment, { IPayment } from "../payment/models/payment.model";
-import Order, { OrderStatus } from "./models/order.model";
+import Payment, {
+  IPayment,
+  PaymentStatus,
+} from "../payment/models/payment.model";
+import Order, { IOrder, OrderStatus } from "./models/order.model";
 import transactpayService from "../shared/transactpay/transactpay.service";
 import { PAYMENT_GATEWAYS } from "../payment/constants";
 import { ENV } from "../../config";
@@ -24,6 +29,16 @@ import applyDiscountToOrder from "../discount/apply-discount";
 import { IUser } from "../user/models";
 import paymentService from "../payment/payment.service";
 import openexchangeService from "../shared/openexchange/openexchange.service";
+import {
+  differenceInMilliseconds,
+  endOfMonth,
+  startOfMonth,
+  subMilliseconds,
+} from "date-fns";
+import { ManagerRequest } from "../manager/manager.guard";
+import { QueryFilter } from "mongoose";
+import User from "../user/models/user.model";
+import { objectIdSchema } from "../../helpers";
 
 class OrderController {
   getPaymentGateways = useAsyncHandler(async (req: Request, res: Response) => {
@@ -403,6 +418,446 @@ class OrderController {
           await paymentService.processPaymentCharge(orderId);
 
           order = await Order.findById(reference).populate<{
+            payment: IPayment;
+          }>("payment");
+
+          if (!order) {
+            throw new ApplicationError("Order not found", httpStatus.NOT_FOUND);
+          }
+        }
+      }
+
+      return sendSuccess({
+        res,
+        message: "Order status retrieved",
+        data: order,
+      });
+    } catch (error) {
+      return sendError({ res, error });
+    }
+  });
+  getOrderSummary = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const now = new Date();
+
+        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+
+        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+
+        const periodLength = differenceInMilliseconds(endDate, startDate);
+
+        const previousStartDate = subMilliseconds(startDate, periodLength);
+
+        const previousEndDate = subMilliseconds(endDate, periodLength);
+
+        const [
+          currentPending,
+          previousPending,
+
+          currentRevenue,
+          previousRevenue,
+
+          currentVerified,
+          previousVerified,
+
+          currentTotal,
+          previousTotal,
+        ] = await Promise.all([
+          // Pending Orders
+          Order.aggregate([
+            {
+              $match: {
+                status: OrderStatus.PENDING,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          Order.aggregate([
+            {
+              $match: {
+                status: OrderStatus.PENDING,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          // Revenue
+          Payment.aggregate([
+            {
+              $match: {
+                status: PaymentStatus.SUCCESS,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$amount_usd",
+                },
+              },
+            },
+          ]),
+
+          Payment.aggregate([
+            {
+              $match: {
+                status: PaymentStatus.SUCCESS,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$amount_usd",
+                },
+              },
+            },
+          ]),
+
+          // Verified / Paid Orders
+          Order.aggregate([
+            {
+              $match: {
+                status: OrderStatus.PAID,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          Order.aggregate([
+            {
+              $match: {
+                status: OrderStatus.PAID,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          // Total Orders
+          Order.aggregate([
+            {
+              $match: {
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          Order.aggregate([
+            {
+              $match: {
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+        ]);
+
+        const calculateGrowth = (current: number, previous: number) => {
+          if (previous === 0) {
+            return current > 0 ? 100 : 0;
+          }
+
+          return Number((((current - previous) / previous) * 100).toFixed(2));
+        };
+
+        const pending = currentPending[0]?.count || 0;
+
+        const previousPendingCount = previousPending[0]?.count || 0;
+
+        const revenue = currentRevenue[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const previousRevenueData = previousRevenue[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const verified = currentVerified[0]?.count || 0;
+
+        const previousVerifiedCount = previousVerified[0]?.count || 0;
+
+        const total = currentTotal[0]?.count || 0;
+
+        const previousTotalCount = previousTotal[0]?.count || 0;
+
+        const conversionRate =
+          total > 0 ? Number(((verified / total) * 100).toFixed(2)) : 0;
+
+        const previousConversionRate =
+          previousTotalCount > 0
+            ? Number(
+                ((previousVerifiedCount / previousTotalCount) * 100).toFixed(2),
+              )
+            : 0;
+
+        return sendSuccess({
+          res,
+          message: "Order summary fetched successfully",
+          data: {
+            pending: {
+              count: pending,
+              value: pending,
+              growth: calculateGrowth(pending, previousPendingCount),
+            },
+
+            revenue: {
+              count: revenue.count,
+              value: revenue.value,
+              growth: calculateGrowth(revenue.value, previousRevenueData.value),
+            },
+
+            verified: {
+              count: verified,
+              value: verified,
+              growth: calculateGrowth(verified, previousVerifiedCount),
+            },
+
+            conversion_rate: {
+              count: conversionRate,
+              value: conversionRate,
+              growth: calculateGrowth(conversionRate, previousConversionRate),
+            },
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  getOrders = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const querySchema = paginationSchema.extend({
+        status: z.nativeEnum(OrderStatus).optional(),
+      });
+
+      const { user_id, status, start_date, end_date, search, ...options } =
+        querySchema.parse(req.query);
+
+      const filters: QueryFilter<IOrder> = {};
+
+      if (user_id) {
+        filters.user = user_id;
+      }
+
+      if (status) {
+        filters.status = status;
+      }
+
+      if (start_date || end_date) {
+        filters.created_at = {};
+
+        if (start_date) {
+          filters.created_at.$gte = new Date(start_date);
+        }
+
+        if (end_date) {
+          filters.created_at.$lte = new Date(end_date);
+        }
+      }
+
+      if (search) {
+        const searchFilters: any[] = [
+          {
+            _id: mongoose.isValidObjectId(search) ? search : undefined,
+          },
+        ].filter(Boolean);
+
+        const users = await User.find({
+          $or: [
+            {
+              email: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              first_name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              last_name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+          ],
+        }).select("_id");
+
+        if (users.length > 0) {
+          searchFilters.push({
+            user: {
+              $in: users.map((user) => user._id),
+            },
+          });
+        }
+
+        filters.$or = searchFilters;
+      }
+
+      const result = await usePaginate<IOrder>({
+        model: Order,
+        filters,
+        options: {
+          ...options,
+          populate: [
+            {
+              path: "user",
+            },
+            {
+              path: "payment",
+            },
+            {
+              path: "challenge_type",
+              select: "-phases -price_config",
+            },
+          ],
+        },
+      });
+
+      return sendSuccess({
+        res,
+        message: "Orders fetched",
+        data: result,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  getOrder = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { order_id } = z
+        .object({
+          order_id: objectIdSchema,
+        })
+        .parse(req.params);
+
+      const order = await Order.findById(order_id)
+        .populate({
+          path: "user",
+        })
+        .populate({
+          path: "payment",
+        })
+        .populate({
+          path: "challenge_type",
+          select: "-phases -price_config",
+        });
+
+      if (!order) {
+        throw new ApplicationError("Order not found", httpStatus.NOT_FOUND);
+      }
+
+      return sendSuccess({
+        res,
+        message: "Order fetched successfully",
+        data: order,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  verifyOrder = useAsyncHandler(async (req: Request, res: Response) => {
+    try {
+      const { order_id } = z
+        .object({
+          order_id: z.string().min(1),
+        })
+        .parse(req.params);
+
+      let order = await Order.findById(order_id).populate<{
+        payment: IPayment;
+      }>("payment");
+
+      if (!order) {
+        throw new ApplicationError("Order not found", httpStatus.NOT_FOUND);
+      }
+
+      if (order.status === OrderStatus.PENDING) {
+        const orderId = order._id.toString();
+
+        let isSuccess = false;
+
+        if (order.payment.payment_method === PaymentMethod.TRANSACTPAY) {
+          const result = await transactpayService.verifyPayment(orderId);
+          isSuccess = result.status === "Successful";
+        }
+
+        if (order.payment.payment_method === PaymentMethod.KORAPAY) {
+          const result = await korapayService.getTransactionStatus(orderId);
+          console.log({ result });
+          isSuccess = result.status === "success";
+        }
+
+        if (isSuccess) {
+          await paymentService.processPaymentCharge(orderId);
+
+          order = await Order.findById(order_id).populate<{
             payment: IPayment;
           }>("payment");
 

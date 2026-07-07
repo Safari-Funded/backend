@@ -12,10 +12,17 @@ import {
 } from "../../handlers";
 
 import challengeService from "./challenge.service";
-import { IChallengeAccount, IChallengeType } from "./models";
+import {
+  ChallengeAccountStatus,
+  IChallengeAccount,
+  IChallengeType,
+} from "./models";
 import { ChallengeGroup, ChallengePhases } from "./types";
 import { UserRequest } from "../../middlewares";
 import matchtradeService from "../shared/matchtrade/matchtrade.service";
+import { ManagerRequest } from "../manager/manager.guard";
+import User from "../user/models/user.model";
+import { objectIdSchema } from "../../helpers";
 
 export class ChallengeController {
   createChallengeType = useAsyncHandler(async (req: Request, res: Response) => {
@@ -168,6 +175,162 @@ export class ChallengeController {
         const filters: QueryFilter<IChallengeAccount> = {
           user: req.user!._id,
           login: Number(params.login),
+        };
+        const result = await challengeService.getChallengeAccount(filters);
+        if (!result) {
+          throw new ApplicationError("Account not found", httpStatus.NOT_FOUND);
+        }
+        return sendSuccess({
+          res,
+          message: "Challenge Account Retrieved",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getManagerChallengeAccounts = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const querySchema = paginationSchema.extend({
+          status: z.nativeEnum(ChallengeAccountStatus).optional(),
+          phase: z.nativeEnum(ChallengePhases).optional(),
+          challenge_type: objectIdSchema.optional(),
+          starting_balance: z.coerce.number().optional(),
+          is_ready_for_evaluation: z.coerce.boolean().optional(),
+        });
+
+        const {
+          user_id,
+          status,
+          phase,
+          challenge_type,
+          starting_balance,
+          search,
+          start_date,
+          end_date,
+          is_ready_for_evaluation,
+          ...options
+        } = querySchema.parse(req.query);
+
+        const filters: QueryFilter<IChallengeAccount> = {};
+
+        if (user_id) {
+          filters.user = user_id;
+        }
+
+        if (status) {
+          filters.status = status;
+        }
+
+        if (phase) {
+          filters.phase = phase;
+        }
+
+        if (challenge_type) {
+          filters.challenge_type = challenge_type;
+        }
+
+        if (starting_balance !== undefined) {
+          filters.starting_balance = starting_balance;
+        }
+
+        if (is_ready_for_evaluation !== undefined) {
+          filters.is_ready_for_evaluation = is_ready_for_evaluation;
+        }
+
+        if (start_date || end_date) {
+          filters.created_at = {};
+
+          if (start_date) {
+            filters.created_at.$gte = new Date(start_date);
+          }
+
+          if (end_date) {
+            filters.created_at.$lte = new Date(end_date);
+          }
+        }
+
+        if (search) {
+          const searchFilters: any[] = [];
+
+          if (mongoose.isValidObjectId(search)) {
+            searchFilters.push({
+              _id: search,
+            });
+          }
+
+          if (!isNaN(Number(search))) {
+            searchFilters.push({
+              login: Number(search),
+            });
+          }
+
+          const users = await User.find({
+            $or: [
+              {
+                email: {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+              {
+                first_name: {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+              {
+                last_name: {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+            ],
+          }).select("_id");
+
+          if (users.length > 0) {
+            searchFilters.push({
+              user: {
+                $in: users.map((user) => user._id),
+              },
+            });
+          }
+
+          if (searchFilters.length > 0) {
+            filters.$or = searchFilters;
+          }
+        }
+
+        const result = await challengeService.getAllChallengeAccounts(
+          filters,
+          options,
+        );
+
+        return sendSuccess({
+          res,
+          message: "Challenge Accounts Retrieved",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  getManagerChallengeAccount = useAsyncHandler(
+    async (req: UserRequest, res: Response) => {
+      try {
+        const params = z
+          .object({
+            account_id: z.string().min(1),
+          })
+          .parse(req.params);
+        const filters: QueryFilter<IChallengeAccount> = {
+          _id: params.account_id,
         };
         const result = await challengeService.getChallengeAccount(filters);
         if (!result) {

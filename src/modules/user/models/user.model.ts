@@ -28,6 +28,7 @@ export type IUser = HydratedDocument<
     date_of_birth?: string;
     gender?: Gender;
     avatar?: Types.ObjectId | IMedia;
+    last_activity?: Date | null;
     is_disabled: boolean;
   } & ITimestamps
 >;
@@ -104,6 +105,11 @@ const UserSchema: Schema = new Schema<IUser>(
     is_phone_verified: {
       type: Boolean,
       default: false,
+    },
+    last_activity: {
+      type: Date,
+      default: null,
+      index: true,
     },
     is_disabled: {
       type: Boolean,

@@ -9,7 +9,9 @@ managerRoutes.get(
   IS_MANAGER_AUTH(["staff.view"]),
   staffController.getAllStaff,
 );
-managerRoutes.post("/login", staffController.managerLogin);
+managerRoutes.post("/auth/login", staffController.managerLogin);
+managerRoutes.post("/auth/refresh-tokens", staffController.refreshToken);
+managerRoutes.post("/auth/logout", staffController.logout);
 managerRoutes.post(
   "/invite",
   IS_MANAGER_AUTH(["staff.create", "staff.manage"]),
@@ -61,6 +63,11 @@ managerRoutes.get(
   "/permissions",
   IS_MANAGER_AUTH(["staff.manage"]),
   staffController.getPermissions,
+);
+managerRoutes.get(
+  "/dashboard/overview",
+  IS_MANAGER_AUTH(["payment.view", "kyc.view", "client.view"]),
+  staffController.getDashboardOverview,
 );
 managerRoutes.get(
   "/:manager_id",

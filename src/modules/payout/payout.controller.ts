@@ -5,6 +5,7 @@ import {
   sendError,
   sendSuccess,
   useAsyncHandler,
+  usePaginate,
 } from "../../handlers";
 import { Response } from "express";
 import z from "zod";
@@ -19,18 +20,24 @@ import { PayoutStatus } from "./models";
 import {
   addDays,
   differenceInDays,
+  differenceInMilliseconds,
+  endOfMonth,
   format,
   isBefore,
   startOfDay,
+  startOfMonth,
+  subMilliseconds,
 } from "date-fns";
 import matchtradeService from "../shared/matchtrade/matchtrade.service";
 import { MatchTradeAccountStatus } from "../shared/matchtrade/types";
 import ChallengeAccount from "../challenge/models/challenge-account.model";
 import Payout, { IPayout } from "./models/payout.model";
-import { QueryFilter, Types } from "mongoose";
+import mongoose, { QueryFilter, Types } from "mongoose";
 import { MIN_WITHDRAWAL_AMOUNT } from "./constants";
 import { objectIdSchema } from "../../helpers";
 import authService from "../auth/auth.service";
+import { ManagerRequest } from "../manager/manager.guard";
+import User from "../user/models/user.model";
 
 export class PayoutController {
   requestPayout = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -501,5 +508,635 @@ export class PayoutController {
       }
     },
   );
+
+  getManagerPayoutSummary = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const now = new Date();
+
+        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+
+        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+
+        const periodLength = differenceInMilliseconds(endDate, startDate);
+
+        const previousStartDate = subMilliseconds(startDate, periodLength);
+
+        const previousEndDate = subMilliseconds(endDate, periodLength);
+
+        const [
+          currentPending,
+          previousPending,
+
+          currentApproved,
+          previousApproved,
+
+          currentRejected,
+          previousRejected,
+
+          currentPaidOut,
+          previousPaidOut,
+        ] = await Promise.all([
+          // Pending
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.PENDING,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.PENDING,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          // Approved
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.APPROVED,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.APPROVED,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          // Rejected
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.REJECTED,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.REJECTED,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          // Completed / Paid Out
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.COMPLETED,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+
+          Payout.aggregate([
+            {
+              $match: {
+                status: PayoutStatus.COMPLETED,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$payout_amount",
+                },
+              },
+            },
+          ]),
+        ]);
+
+        const calculateGrowth = (current: number, previous: number) => {
+          if (previous === 0) {
+            return current > 0 ? 100 : 0;
+          }
+
+          return Number((((current - previous) / previous) * 100).toFixed(2));
+        };
+
+        const pending = currentPending[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const previousPendingData = previousPending[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const approved = currentApproved[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const previousApprovedData = previousApproved[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const rejected = currentRejected[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const previousRejectedData = previousRejected[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const paidOut = currentPaidOut[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const previousPaidOutData = previousPaidOut[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        return sendSuccess({
+          res,
+          message: "Payout summary fetched successfully",
+          data: {
+            pending: {
+              count: pending.count,
+              value: pending.value,
+              growth: calculateGrowth(pending.value, previousPendingData.value),
+            },
+
+            approved: {
+              count: approved.count,
+              value: approved.value,
+              growth: calculateGrowth(
+                approved.value,
+                previousApprovedData.value,
+              ),
+            },
+
+            rejected: {
+              count: rejected.count,
+              value: rejected.value,
+              growth: calculateGrowth(
+                rejected.value,
+                previousRejectedData.value,
+              ),
+            },
+
+            amount_paid_out: {
+              count: paidOut.count,
+              value: paidOut.value,
+              growth: calculateGrowth(paidOut.value, previousPaidOutData.value),
+            },
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  getPayoutBreakdown = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const now = new Date();
+
+        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+
+        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+
+        const [breakdown] = await Payout.aggregate([
+          {
+            $match: {
+              status: PayoutStatus.PENDING,
+              created_at: {
+                $gte: startDate,
+                $lte: endDate,
+              },
+            },
+          },
+          {
+            $group: {
+              _id: "$payout_account_snapshot.type",
+              count: {
+                $sum: 1,
+              },
+              value: {
+                $sum: "$payout_amount",
+              },
+            },
+          },
+        ]);
+
+        const result = await Payout.aggregate([
+          {
+            $match: {
+              status: PayoutStatus.PENDING,
+              created_at: {
+                $gte: startDate,
+                $lte: endDate,
+              },
+            },
+          },
+          {
+            $group: {
+              _id: "$payout_account_snapshot.type",
+              count: {
+                $sum: 1,
+              },
+              value: {
+                $sum: "$payout_amount",
+              },
+            },
+          },
+        ]);
+
+        const bank = result.find((item) => item._id === "bank") || {
+          count: 0,
+          value: 0,
+        };
+
+        const crypto = result.find((item) => item._id === "crypto") || {
+          count: 0,
+          value: 0,
+        };
+
+        const total = {
+          count: bank.count + crypto.count,
+          value: bank.value + crypto.value,
+        };
+
+        return sendSuccess({
+          res,
+          message: "Payout breakdown fetched successfully",
+          data: {
+            bank: {
+              count: bank.count,
+              value: bank.value,
+            },
+            crypto: {
+              count: crypto.count,
+              value: crypto.value,
+            },
+            total,
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  getPayouts = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const querySchema = paginationSchema.extend({
+        status: z.nativeEnum(PayoutStatus).optional(),
+      });
+
+      const { user_id, status, start_date, end_date, search, ...options } =
+        querySchema.parse(req.query);
+
+      const filters: QueryFilter<IPayout> = {};
+
+      if (user_id) {
+        filters.user = user_id;
+      }
+
+      if (status) {
+        filters.status = status;
+      }
+
+      if (start_date || end_date) {
+        filters.created_at = {};
+
+        if (start_date) {
+          filters.created_at.$gte = new Date(start_date);
+        }
+
+        if (end_date) {
+          filters.created_at.$lte = new Date(end_date);
+        }
+      }
+
+      if (search) {
+        const searchFilters: any[] = [];
+
+        if (mongoose.isValidObjectId(search)) {
+          searchFilters.push({
+            _id: search,
+          });
+
+          searchFilters.push({
+            challenge_account: search,
+          });
+        }
+
+        const users = await User.find({
+          $or: [
+            {
+              email: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              first_name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              last_name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+          ],
+        }).select("_id");
+
+        if (users.length > 0) {
+          searchFilters.push({
+            user: {
+              $in: users.map((user) => user._id),
+            },
+          });
+        }
+
+        if (searchFilters.length > 0) {
+          filters.$or = searchFilters;
+        }
+      }
+
+      const result = await usePaginate<IPayout>({
+        model: Payout,
+        filters,
+        options: {
+          ...options,
+          populate: [
+            {
+              path: "user",
+            },
+            {
+              path: "challenge_account",
+              populate: {
+                path: "challenge_type",
+                select: "-phases -price_config",
+              },
+            },
+          ],
+        },
+      });
+
+      return sendSuccess({
+        res,
+        message: "Payouts fetched",
+        data: result,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  updatePayout = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { payout_id } = z
+        .object({
+          payout_id: objectIdSchema,
+        })
+        .parse(req.params);
+
+      const schema = z.object({
+        status: z.nativeEnum(PayoutStatus),
+        transaction_reference: z.string().optional(),
+        failure_reason: z.string().optional(),
+      });
+
+      const { status, transaction_reference, failure_reason } = schema.parse(
+        req.body,
+      );
+
+      const payout = await Payout.findById(payout_id);
+
+      if (!payout) {
+        throw new ApplicationError("Payout not found", httpStatus.NOT_FOUND);
+      }
+
+      const update: Partial<IPayout> = {
+        status,
+      };
+
+      if (status === PayoutStatus.APPROVED) {
+        update.approved_at = new Date();
+      }
+
+      if (status === PayoutStatus.COMPLETED) {
+        update.processed_at = new Date();
+
+        if (transaction_reference) {
+          update.transaction_reference = transaction_reference;
+        }
+      }
+
+      if (status === PayoutStatus.REJECTED) {
+        if (!failure_reason) {
+          throw new ApplicationError(
+            "Failure reason is required when rejecting payout",
+            httpStatus.BAD_REQUEST,
+          );
+        }
+
+        update.failure_reason = failure_reason;
+      }
+
+      if (status === PayoutStatus.FAILED) {
+        update.failure_reason = failure_reason || "Payout failed";
+      }
+
+      const updatedPayout = await Payout.findByIdAndUpdate(payout_id, update, {
+        new: true,
+      })
+        .populate("user")
+        .populate("challenge_account");
+
+      return sendSuccess({
+        res,
+        message: "Payout updated successfully",
+        data: updatedPayout,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  getPayout = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { payout_id } = z
+        .object({
+          payout_id: objectIdSchema,
+        })
+        .parse(req.params);
+
+      const payout = await Payout.findById(payout_id)
+        .populate({
+          path: "user",
+        })
+        .populate({
+          path: "payout_account",
+        })
+        .populate({
+          path: "challenge_account",
+          populate: {
+            path: "challenge_type",
+            select: "name account_size phases",
+          },
+        });
+
+      if (!payout) {
+        throw new ApplicationError("Payout not found", httpStatus.NOT_FOUND);
+      }
+
+      return sendSuccess({
+        res,
+        message: "Payout fetched successfully",
+        data: payout,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
 }
 export default new PayoutController();

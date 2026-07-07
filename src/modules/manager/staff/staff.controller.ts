@@ -21,6 +21,18 @@ import { ManagerInviteTemplate } from "../../email/templates/manager/invite.temp
 import { ManagerRequest } from "../manager.guard";
 import { ADMIN_PERMISSION_KEYS } from "./types";
 import { ManagerPasswordResetTemplate } from "../../email/templates/manager/reset-pwd.template";
+import Payment, { PaymentStatus } from "../../payment/models/payment.model";
+import ChallengeAccount, {
+  ChallengeAccountStatus,
+} from "../../challenge/models/challenge-account.model";
+import UserKyc, { KycStatus } from "../../kyc/models/kyc.model";
+import {
+  differenceInMilliseconds,
+  endOfMonth,
+  startOfMonth,
+  sub,
+  subMilliseconds,
+} from "date-fns";
 
 export class StaffController {
   initManager = useAsyncHandler(async (_req: Request, res: Response) => {
@@ -144,6 +156,64 @@ export class StaffController {
         res,
         message: "Login Successful",
         data: tokens,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  refreshToken = useAsyncHandler(async (req: Request, res: Response) => {
+    try {
+      const refreshToken = req.cookies?.refresh_token;
+
+      if (!refreshToken) {
+        throw new ApplicationError(
+          "Refresh token is required",
+          httpStatus.UNAUTHORIZED,
+        );
+      }
+
+      const userAuth =
+        await managerAuthService.verifyRefreshToken(refreshToken);
+
+      const authStatus = await managerAuthService.generateAuthTokens({
+        managerId: userAuth.manager._id.toString(),
+        res,
+      });
+
+      return sendSuccess({
+        res,
+        message: "Token refreshed successfully",
+        data: authStatus,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+
+  logout = useAsyncHandler(async (req: Request, res: Response) => {
+    try {
+      const refreshToken = req.cookies?.refresh_token;
+
+      if (!refreshToken) {
+        throw new ApplicationError(
+          "Refresh token is required",
+          httpStatus.UNAUTHORIZED,
+        );
+      }
+
+      const userAuth =
+        await managerAuthService.verifyRefreshToken(refreshToken);
+      await managerAuthService.revokeTokens(userAuth.manager._id.toString());
+      return sendSuccess({
+        res,
+        message: "Logged out successfully",
+        data: null,
       });
     } catch (error) {
       return sendError({
@@ -681,6 +751,207 @@ export class StaffController {
             active: activeStaff,
             suspended: suspendedStaff,
             online: onlineStaff,
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  getDashboardOverview = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const now = new Date();
+
+        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+
+        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+
+        const periodLength = differenceInMilliseconds(endDate, startDate);
+
+        const previousStartDate = subMilliseconds(startDate, periodLength);
+
+        const previousEndDate = subMilliseconds(endDate, periodLength);
+
+        const [
+          currentRevenue,
+          previousRevenue,
+
+          currentTraders,
+          previousTraders,
+
+          currentKyc,
+          previousKyc,
+        ] = await Promise.all([
+          Payment.aggregate([
+            {
+              $match: {
+                status: PaymentStatus.SUCCESS,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$amount_usd",
+                },
+              },
+            },
+          ]),
+
+          Payment.aggregate([
+            {
+              $match: {
+                status: PaymentStatus.SUCCESS,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                count: {
+                  $sum: 1,
+                },
+                value: {
+                  $sum: "$amount_usd",
+                },
+              },
+            },
+          ]),
+
+          ChallengeAccount.aggregate([
+            {
+              $match: {
+                status: ChallengeAccountStatus.ACTIVE,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: "$user",
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          ChallengeAccount.aggregate([
+            {
+              $match: {
+                status: ChallengeAccountStatus.ACTIVE,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: "$user",
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          UserKyc.aggregate([
+            {
+              $match: {
+                status: KycStatus.PENDING,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          UserKyc.aggregate([
+            {
+              $match: {
+                status: "pending",
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+        ]);
+
+        const calculateGrowth = (current: number, previous: number) => {
+          if (previous === 0) {
+            return current > 0 ? 100 : 0;
+          }
+
+          return Number((((current - previous) / previous) * 100).toFixed(2));
+        };
+
+        const revenue = currentRevenue[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const previousRevenueData = previousRevenue[0] || {
+          count: 0,
+          value: 0,
+        };
+
+        const activeTraders = currentTraders[0]?.count || 0;
+
+        const previousActiveTraders = previousTraders[0]?.count || 0;
+
+        const pendingKyc = currentKyc[0]?.count || 0;
+
+        const previousPendingKyc = previousKyc[0]?.count || 0;
+
+        return sendSuccess({
+          res,
+          message: "Overview fetched successfully",
+          data: {
+            revenue: {
+              count: revenue.count,
+              value: revenue.value,
+              growth: calculateGrowth(revenue.value, previousRevenueData.value),
+            },
+
+            active_traders: {
+              count: activeTraders,
+              value: activeTraders,
+              growth: calculateGrowth(activeTraders, previousActiveTraders),
+            },
+
+            pending_kyc: {
+              count: pendingKyc,
+              value: pendingKyc,
+              growth: calculateGrowth(pendingKyc, previousPendingKyc),
+            },
           },
         });
       } catch (error) {

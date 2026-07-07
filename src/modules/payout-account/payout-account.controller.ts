@@ -18,6 +18,7 @@ import {
   IUserPayoutAccount,
 } from "./models";
 import payoutAccountService from "./payout-account.service";
+import { ManagerRequest } from "../manager/manager.guard";
 
 export class PayoutAccountController {
   createPayoutAccount = useAsyncHandler(
@@ -202,6 +203,28 @@ export class PayoutAccountController {
           res,
           message: "Payout account deleted",
           data: null,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+
+  getPayoutAccounts = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const query = paginationSchema.parse(req.query);
+        const filters: QueryFilter<IUserPayoutAccount> = {};
+        if (query.user_id) filters.user = query.user_id;
+        const result = await payoutAccountService.getPayoutAccounts(
+          filters,
+          query,
+        );
+
+        return sendSuccess({
+          res,
+          message: "Payout accounts fetched",
+          data: result,
         });
       } catch (error) {
         return sendError({ res, error });

@@ -4,6 +4,7 @@ import { IUser, UserStatus } from "../../modules/user/models";
 import { sendError } from "../../handlers";
 import { IUserAuth } from "../../modules/auth/models";
 import authService from "../../modules/auth/auth.service";
+import User from "../../modules/user/models/user.model";
 export interface UserRequest extends Request {
   user?: IUser;
 }
@@ -45,6 +46,9 @@ export const IS_USER_AUTH =
         });
         return;
       }
+      await User.findByIdAndUpdate(user._id, {
+        last_activity: new Date(),
+      });
       req.user = user;
       next();
     } catch (error) {

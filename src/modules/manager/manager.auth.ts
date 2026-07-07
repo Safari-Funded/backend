@@ -93,10 +93,6 @@ export class ManagerAuthService {
         type: string;
       };
 
-      if (decoded.type !== "admin") {
-        throw new Error();
-      }
-
       const managerAuth = await ManagerAuth.findOne({
         manager: decoded.sub,
         access_token_hash: this.hashToken(token),
@@ -140,10 +136,6 @@ export class ManagerAuthService {
         sub: string;
         type: string;
       };
-
-      if (decoded.type !== "admin") {
-        throw new Error();
-      }
 
       const managerAuth = await ManagerAuth.findOne({
         manager: decoded.sub,
