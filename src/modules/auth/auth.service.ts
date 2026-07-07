@@ -152,12 +152,15 @@ export class AuthService {
   }) {
     const ACCESS_TOKEN_EXPIRY_MS = IS_PROD ? 5 * 60 * 1000 : 60 * 60 * 1000;
     const REFRESH_TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
-
-    const accessToken = jwt.sign({ sub: userId }, ENV.JWT_ACCESS_SECRET, {
+    const payload = {
+      sub: userId,
+      type: "user",
+    };
+    const accessToken = jwt.sign(payload, ENV.JWT_ACCESS_SECRET, {
       expiresIn: IS_PROD ? "5m" : "1h",
     });
 
-    const refreshToken = jwt.sign({ sub: userId }, ENV.JWT_REFRESH_SECRET, {
+    const refreshToken = jwt.sign(payload, ENV.JWT_REFRESH_SECRET, {
       expiresIn: "7d",
     });
 

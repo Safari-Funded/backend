@@ -11,6 +11,7 @@ import { orderRoutes } from "../modules/order/order.route";
 import { paymentRoutes } from "../modules/payment/payment.route";
 import { discountRoutes } from "../modules/discount/discount.route";
 import { payoutRoutes } from "../modules/payout/payout.route";
+import { managerRoutes } from "../modules/manager/staff/staff.route";
 
 const router = Router();
 router.use("/meta", metaRoutes);
@@ -24,4 +25,5 @@ router.use("/order", orderRoutes);
 router.use("/payment", paymentRoutes);
 router.use("/discount", discountRoutes);
 router.use("/payout", payoutRoutes);
+router.use("/manager", managerRoutes);
 export const appRoutes = router;

@@ -1,3 +1,4 @@
+import { IManager } from "../../manager/staff/models";
 import { IUser } from "../../user/models";
 
 export interface EmailInterface {
@@ -6,6 +7,6 @@ export interface EmailInterface {
   html: any;
 }
 export interface EmailParams {
-  user: IUser;
+  user: IUser | IManager;
   params?: any;
 }
