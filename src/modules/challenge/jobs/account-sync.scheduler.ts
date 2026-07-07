@@ -50,11 +50,11 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
 
     const accounts = await ChallengeAccount.find({
       status: ChallengeAccountStatus.ACTIVE,
+      is_ready_for_evaluation: false,
       $or: [
-        { last_synced_at: { $exists: false } },
+        { last_synced_at: null },
         { last_synced_at: { $lt: oneMinuteAgo } },
       ],
-      is_ready_for_evaluation: false,
     })
       .sort({ created_at: -1 })
       .select("login mtr_uuid");
@@ -75,6 +75,9 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
     const mtrMap = new Map<number, (typeof mtrAccounts)[number]>();
 
     for (const acc of mtrAccounts) {
+      if (acc.login === 935518) {
+        console.log(acc);
+      }
       mtrMap.set(acc.login, acc);
     }
 
