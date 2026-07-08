@@ -16,6 +16,21 @@ challengeRoutes.get(
   IS_MANAGER_AUTH(["challenge.view"]),
   challengeController.getManagerChallengeAccounts,
 );
+challengeRoutes.post(
+  "/manager/accounts/:account_id/upgrade",
+  IS_MANAGER_AUTH(["challenge.manage"]),
+  challengeController.upgradeAccount,
+);
+challengeRoutes.post(
+  "/manager/accounts/:account_id/breach",
+  IS_MANAGER_AUTH(["challenge.manage"]),
+  challengeController.breachAccount,
+);
+challengeRoutes.post(
+  "/manager/accounts/:account_id/activate",
+  IS_MANAGER_AUTH(["challenge.manage"]),
+  challengeController.reactivateAccount,
+);
 challengeRoutes.get(
   "/manager/accounts/:account_id",
   IS_MANAGER_AUTH(["challenge.view"]),
@@ -31,4 +46,28 @@ challengeRoutes.get(
   IS_USER_AUTH(),
   challengeController.getChallengeAccount,
 );
-// challengeRoutes.post("/types/new", challengeController.createChallengeType);
+challengeRoutes.post(
+  "/types/new",
+  IS_MANAGER_AUTH(["challenge.manage"]),
+  challengeController.createChallengeType,
+);
+challengeRoutes.get(
+  "/types/overview",
+  IS_MANAGER_AUTH(["challenge.view"]),
+  challengeController.getChallengeTypesOverview,
+);
+challengeRoutes.get(
+  "/types/breakdown",
+  IS_MANAGER_AUTH(["challenge.view"]),
+  challengeController.getChallengeTypesBreakdown,
+);
+challengeRoutes.patch(
+  "/types/:challenge_type_id",
+  IS_MANAGER_AUTH(["challenge.manage"]),
+  challengeController.updateChallengeType,
+);
+challengeRoutes.get(
+  "/types/:challenge_type_id",
+  IS_MANAGER_AUTH(["challenge.view"]),
+  challengeController.getChallengeType,
+);

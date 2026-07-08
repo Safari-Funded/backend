@@ -9,6 +9,7 @@ export enum ChallengeAccountStatus {
   ACTIVE = "active",
   BREACHED = "breached",
   CLOSED = "closed",
+  PASSED = "passed",
 }
 
 const ChallengeTargetsSchema = new Schema(
@@ -65,6 +66,10 @@ const ChallengePhaseHistorySchema = new Schema(
       type: Number,
       required: true,
     },
+    days_traded: {
+      type: Number,
+      required: true,
+    },
 
     status: {
       type: String,
@@ -107,6 +112,7 @@ export interface IChallengeAccount extends HydratedDocument<
 
     last_synced_at?: Date | null;
     breached_at?: Date | null;
+    breached_reason?: string;
     funded_at?: Date | null;
 
     challenge_targets: {
@@ -144,6 +150,7 @@ export interface IChallengeAccount extends HydratedDocument<
       phase: ChallengePhases;
       target: number;
       achieved: number;
+      days_traded: number;
       status: ChallengeAccountStatus;
       completed_at: Date;
     }[];
@@ -242,6 +249,10 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
     breached_at: {
       type: Date,
       index: true,
+      default: null,
+    },
+    breached_reason: {
+      type: String,
       default: null,
     },
     funded_at: {

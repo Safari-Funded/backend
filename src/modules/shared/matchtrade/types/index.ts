@@ -14,6 +14,7 @@ export enum MatchTradeAccountState {
   ACTIVE = "ACTIVE",
   INACTIVE = "INACTIVE",
   PENDING = "PENDING",
+  LOCKED = "LOCKED",
 }
 
 export interface IMtrTradingTargets {
