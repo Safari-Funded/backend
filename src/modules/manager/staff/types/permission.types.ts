@@ -8,7 +8,9 @@ export type PermissionGroupKey =
   | "audit"
   | "kyc"
   | "challenge"
-  | "staff";
+  | "staff"
+  | "discount"
+  | "settings";
 
 export type PermissionAction =
   | "view"

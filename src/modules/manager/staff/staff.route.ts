@@ -70,6 +70,11 @@ managerRoutes.get(
   staffController.getDashboardOverview,
 );
 managerRoutes.get(
+  "/profile",
+  IS_MANAGER_AUTH([]),
+  staffController.getStaffProfile,
+);
+managerRoutes.get(
   "/:manager_id",
   IS_MANAGER_AUTH(["staff.view"]),
   staffController.getStaff,

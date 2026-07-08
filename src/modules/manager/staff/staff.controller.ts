@@ -722,6 +722,30 @@ export class StaffController {
       });
     }
   });
+  getStaffProfile = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const staff = await staffService.getStaff({
+          _id: req.manager!._id,
+        });
+
+        if (!staff) {
+          throw new ApplicationError("Staff not found", httpStatus.NOT_FOUND);
+        }
+
+        return sendSuccess({
+          res,
+          message: "Staff fetched successfully",
+          data: staff,
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
   getStaffSummary = useAsyncHandler(
     async (_req: ManagerRequest, res: Response) => {
       try {

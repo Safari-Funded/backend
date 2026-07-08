@@ -81,4 +81,24 @@ export const ADMIN_PERMISSIONS: PermissionGroup[] = [
       { key: "staff.manage", label: "Manage Staff" },
     ],
   },
+  {
+    group: "discount",
+    permissions: [
+      { key: "discount.view", label: "View Discounts" },
+      { key: "discount.create", label: "Create Discounts" },
+      { key: "discount.update", label: "Update Discounts" },
+      { key: "discount.delete", label: "Delete Discounts" },
+      { key: "discount.manage", label: "Manage Discounts" },
+    ],
+  },
+  {
+    group: "settings",
+    permissions: [
+      { key: "settings.view", label: "View Settings" },
+      { key: "settings.create", label: "Create Settings" },
+      { key: "settings.update", label: "Update Settings" },
+      { key: "settings.delete", label: "Delete Settings" },
+      { key: "settings.manage", label: "Manage Settings" },
+    ],
+  },
 ];
