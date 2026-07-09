@@ -11,6 +11,7 @@ import ChallengeAccount, {
 import { ChallengePhases } from "../challenge/types";
 import Payment, { PaymentStatus } from "./models/payment.model";
 import discountService from "../discount/discount.service";
+import affiliateService from "../affiliate/affiliate.service";
 
 export class PaymentService {
   async processPaymentCharge(reference: string) {
@@ -128,6 +129,11 @@ export class PaymentService {
           },
           { session },
         );
+        await affiliateService.assignAffiliateBenefits({
+          userId: order.user._id.toString(),
+          amount: order.payment.amount_usd,
+          session,
+        });
         if (order.payment.discount_code) {
           await discountService.incrementRedeemedCount(
             {

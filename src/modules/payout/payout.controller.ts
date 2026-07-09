@@ -135,8 +135,6 @@ export class PayoutController {
       }).sort({
         created_at: -1,
       });
-
-      console.log({ existingPayout });
       if (existingPayout) {
         if (
           [
