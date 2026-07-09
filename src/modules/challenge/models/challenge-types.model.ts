@@ -6,6 +6,7 @@ import { ChallengePhases, ChallengeGroup } from "../types";
 export type IChallengeType = HydratedDocument<
   {
     name: string;
+    description?: string;
     group: ChallengeGroup;
     phase_count: number;
 
@@ -90,6 +91,12 @@ const ChallengeTypeSchema = new Schema<IChallengeType>(
       required: true,
       trim: true,
       unique: true,
+    },
+
+    description: {
+      type: String,
+      trim: true,
+      default: null,
     },
 
     group: {

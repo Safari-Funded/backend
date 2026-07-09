@@ -41,7 +41,14 @@ export class PayoutAccountService {
       return await usePaginate<IUserPayoutAccount>({
         model: UserPayoutAccount,
         filters,
-        options,
+        options: {
+          ...options,
+          populate: [
+            {
+              path: "user",
+            },
+          ],
+        },
       });
     } catch (error: any) {
       if (error instanceof ApplicationError) throw error;

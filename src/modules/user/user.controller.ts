@@ -1,6 +1,7 @@
 import httpStatus from "http-status";
 import {
   ApplicationError,
+  paginationSchema,
   sendError,
   sendSuccess,
   useAsyncHandler,
@@ -17,6 +18,7 @@ import {
   formatCurrency,
   formatDate,
   hashPassword,
+  objectIdSchema,
 } from "../../helpers";
 import payoutAccountService from "../payout-account/payout-account.service";
 import { IUserKyc, KycStatus } from "../kyc/models";
@@ -25,6 +27,19 @@ import ChallengeAccount, {
   ChallengeAccountStatus,
 } from "../challenge/models/challenge-account.model";
 import { ChallengePhases } from "../challenge/types";
+import { ManagerRequest } from "../manager/manager.guard";
+import { UserStatus } from "./models";
+import {
+  differenceInMilliseconds,
+  endOfDay,
+  endOfMonth,
+  startOfDay,
+  startOfMonth,
+  subMilliseconds,
+} from "date-fns";
+import Payout, { PayoutStatus } from "../payout/models/payout.model";
+import UserKyc from "../kyc/models/kyc.model";
+import User from "./models/user.model";
 
 export class UserController {
   getProfile = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -345,6 +360,449 @@ export class UserController {
       return sendError({ res, error });
     }
   });
+
+  getAllUsers = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const querySchema = paginationSchema.extend({
+        status: z.nativeEnum(UserStatus).optional(),
+      });
+
+      const { search, status, start_date, end_date, ...otherQuery } =
+        querySchema.parse(req.query);
+
+      const filters: Record<string, any> = {};
+
+      if (status) {
+        filters.status = status;
+      }
+
+      if (start_date || end_date) {
+        filters.created_at = {};
+
+        if (start_date) {
+          filters.created_at.$gte = startOfDay(new Date(start_date));
+        }
+
+        if (end_date) {
+          filters.created_at.$lte = endOfDay(new Date(end_date));
+        }
+      }
+
+      if (search) {
+        filters.$or = [
+          {
+            first_name: {
+              $regex: search,
+              $options: "i",
+            },
+          },
+          {
+            last_name: {
+              $regex: search,
+              $options: "i",
+            },
+          },
+          {
+            email: {
+              $regex: search,
+              $options: "i",
+            },
+          },
+        ];
+      }
+
+      const users = await userService.getAllUsers(filters, otherQuery);
+
+      return sendSuccess({
+        res,
+        message: "Users fetched successfully",
+        data: users,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  getUser = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { user_id } = z
+        .object({
+          user_id: objectIdSchema,
+        })
+        .parse(req.params);
+
+      const user = await userService.getUser({
+        _id: user_id,
+      });
+
+      if (!user) {
+        throw new ApplicationError("User not found", httpStatus.NOT_FOUND);
+      }
+
+      const [accountStats, payoutStats, isKycComplete] = await Promise.all([
+        ChallengeAccount.aggregate([
+          {
+            $match: {
+              user: user._id,
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              totalAccounts: {
+                $sum: 1,
+              },
+              totalPnL: {
+                $sum: {
+                  $subtract: ["$balance", "$starting_balance"],
+                },
+              },
+              winningAccounts: {
+                $sum: {
+                  $cond: [
+                    {
+                      $gt: ["$balance", "$starting_balance"],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+        ]),
+
+        Payout.aggregate([
+          {
+            $match: {
+              user: user._id,
+              status: PayoutStatus.COMPLETED,
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              totalPayouts: {
+                $sum: 1,
+              },
+              totalWithdrawn: {
+                $sum: "$payout_amount",
+              },
+            },
+          },
+        ]),
+
+        kycService.isKycCompleted(String(user._id)),
+      ]);
+
+      const accountData = accountStats[0] || {
+        totalAccounts: 0,
+        totalPnL: 0,
+        winningAccounts: 0,
+      };
+
+      const payoutData = payoutStats[0] || {
+        totalPayouts: 0,
+        totalWithdrawn: 0,
+      };
+
+      const winRate =
+        accountData.totalAccounts > 0
+          ? Number(
+              (
+                (accountData.winningAccounts / accountData.totalAccounts) *
+                100
+              ).toFixed(2),
+            )
+          : 0;
+
+      return sendSuccess({
+        res,
+        message: "User fetched successfully",
+        data: {
+          user,
+          statistics: {
+            total_accounts: accountData.totalAccounts,
+            total_pnl: accountData.totalPnL,
+            win_rate: winRate,
+            total_payouts: payoutData.totalPayouts,
+            total_withdrawn: payoutData.totalWithdrawn,
+            is_kyc_complete: isKycComplete,
+          },
+        },
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  toggleUser = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { user_id } = z
+        .object({
+          user_id: objectIdSchema,
+        })
+        .parse(req.params);
+
+      const user = await userService.getUser({
+        _id: user_id,
+      });
+
+      if (!user) {
+        throw new ApplicationError("User not found", httpStatus.NOT_FOUND);
+      }
+
+      const updatedUser = await userService.updateUser(
+        {
+          _id: user._id,
+        },
+        {
+          is_disabled: !user.is_disabled,
+        },
+      );
+
+      return sendSuccess({
+        res,
+        message: updatedUser.is_disabled
+          ? "User disabled successfully"
+          : "User enabled successfully",
+        data: updatedUser,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  getUserSummary = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const now = new Date();
+
+        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+
+        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+
+        const periodLength = differenceInMilliseconds(endDate, startDate);
+
+        const previousStartDate = subMilliseconds(startDate, periodLength);
+
+        const previousEndDate = subMilliseconds(endDate, periodLength);
+
+        const [
+          currentTotalTraders,
+          previousTotalTraders,
+
+          currentSuspended,
+          previousSuspended,
+
+          currentActive,
+          previousActive,
+
+          currentPendingKyc,
+          previousPendingKyc,
+        ] = await Promise.all([
+          // Total Traders
+          User.aggregate([
+            {
+              $match: {
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          User.aggregate([
+            {
+              $match: {
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          // Suspended Users
+          User.aggregate([
+            {
+              $match: {
+                is_disabled: true,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          User.aggregate([
+            {
+              $match: {
+                is_disabled: true,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          // Active Users
+          User.aggregate([
+            {
+              $match: {
+                is_disabled: false,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          User.aggregate([
+            {
+              $match: {
+                is_disabled: false,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          // Pending KYC (unique users)
+          UserKyc.aggregate([
+            {
+              $match: {
+                status: KycStatus.PENDING,
+                created_at: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: "$user",
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+
+          UserKyc.aggregate([
+            {
+              $match: {
+                status: KycStatus.PENDING,
+                created_at: {
+                  $gte: previousStartDate,
+                  $lte: previousEndDate,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: "$user",
+              },
+            },
+            {
+              $count: "count",
+            },
+          ]),
+        ]);
+
+        const calculateGrowth = (current: number, previous: number) => {
+          if (previous === 0) {
+            return current > 0 ? 100 : 0;
+          }
+
+          return Number((((current - previous) / previous) * 100).toFixed(2));
+        };
+
+        const totalTraders = currentTotalTraders[0]?.count || 0;
+
+        const previousTotal = previousTotalTraders[0]?.count || 0;
+
+        const suspended = currentSuspended[0]?.count || 0;
+
+        const previousSuspendedCount = previousSuspended[0]?.count || 0;
+
+        const active = currentActive[0]?.count || 0;
+
+        const previousActiveCount = previousActive[0]?.count || 0;
+
+        const pendingKyc = currentPendingKyc[0]?.count || 0;
+
+        const previousPendingKycCount = previousPendingKyc[0]?.count || 0;
+
+        return sendSuccess({
+          res,
+          message: "User summary fetched successfully",
+          data: {
+            total_traders: {
+              count: totalTraders,
+              value: totalTraders,
+              growth: calculateGrowth(totalTraders, previousTotal),
+            },
+
+            suspended: {
+              count: suspended,
+              value: suspended,
+              growth: calculateGrowth(suspended, previousSuspendedCount),
+            },
+
+            active: {
+              count: active,
+              value: active,
+              growth: calculateGrowth(active, previousActiveCount),
+            },
+
+            pending_kyc: {
+              count: pendingKyc,
+              value: pendingKyc,
+              growth: calculateGrowth(pendingKyc, previousPendingKycCount),
+            },
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
 }
 
 export default new UserController();

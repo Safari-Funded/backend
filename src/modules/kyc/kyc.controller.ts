@@ -1,6 +1,7 @@
 import { UserRequest } from "../../middlewares";
 import {
   ApplicationError,
+  PaginatedResult,
   paginationSchema,
   sendError,
   sendSuccess,
@@ -13,6 +14,9 @@ import { IUserKyc, KycStatus, KycType } from "./models";
 import z from "zod";
 import mediaService from "../media/media.service";
 import mongoose, { QueryFilter } from "mongoose";
+import { ManagerRequest } from "../manager/manager.guard";
+import UserKyc from "./models/kyc.model";
+import { objectIdSchema } from "../../helpers";
 
 export class KycController {
   getKycState = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -272,6 +276,237 @@ export class KycController {
       });
     } catch (error) {
       return sendError({ res, error });
+    }
+  });
+
+  getKycs = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const querySchema = paginationSchema.extend({
+        status: z.nativeEnum(KycStatus).optional(),
+        type: z.nativeEnum(KycType).optional(),
+        user_id: z.string().optional(),
+      });
+
+      const {
+        status,
+        type,
+        start_date,
+        end_date,
+        user_id,
+        search,
+        page,
+        per_page,
+      } = querySchema.parse(req.query);
+
+      const filters: Record<string, any> = {};
+
+      if (status) {
+        filters.status = status;
+      }
+
+      if (user_id) {
+        filters.user = new mongoose.Types.ObjectId(user_id);
+      }
+
+      if (type) {
+        filters.type = type;
+      }
+
+      if (start_date || end_date) {
+        filters.created_at = {};
+
+        if (start_date) {
+          filters.created_at.$gte = new Date(start_date);
+        }
+
+        if (end_date) {
+          filters.created_at.$lte = new Date(end_date);
+        }
+      }
+
+      const skip = (page - 1) * per_page;
+
+      const basePipeline: any[] = [
+        {
+          $match: filters,
+        },
+        {
+          $group: {
+            _id: "$user",
+            kycs: {
+              $push: "$$ROOT",
+            },
+            latest_submission: {
+              $max: "$created_at",
+            },
+          },
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "_id",
+            foreignField: "_id",
+            as: "user",
+          },
+        },
+        {
+          $unwind: "$user",
+        },
+      ];
+
+      if (search) {
+        basePipeline.push({
+          $match: {
+            $or: [
+              {
+                "user.email": {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+              {
+                "user.first_name": {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+              {
+                "user.last_name": {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+            ],
+          },
+        });
+      }
+
+      const countPipeline = [
+        ...basePipeline,
+        {
+          $count: "total",
+        },
+      ];
+
+      const pipeline = [
+        ...basePipeline,
+
+        {
+          $unwind: "$kycs",
+        },
+
+        {
+          $lookup: {
+            from: "media",
+            localField: "kycs.media",
+            foreignField: "_id",
+            as: "kycs.media",
+          },
+        },
+
+        {
+          $unwind: {
+            path: "$kycs.media",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+
+        {
+          $group: {
+            _id: "$_id",
+            user: {
+              $first: "$user",
+            },
+            kycs: {
+              $push: "$kycs",
+            },
+            latest_submission: {
+              $first: "$latest_submission",
+            },
+          },
+        },
+
+        {
+          $sort: {
+            latest_submission: -1,
+          },
+        },
+
+        {
+          $skip: skip,
+        },
+
+        {
+          $limit: per_page,
+        },
+      ];
+
+      const [items, countResult] = await Promise.all([
+        UserKyc.aggregate(pipeline),
+        UserKyc.aggregate(countPipeline),
+      ]);
+
+      const total = countResult[0]?.total ?? 0;
+
+      const result: PaginatedResult<any> = {
+        items,
+        total,
+        page,
+        per_page,
+        total_pages: Math.ceil(total / per_page),
+        timestamp: new Date(),
+      };
+
+      return sendSuccess({
+        res,
+        message: "KYC records fetched successfully",
+        data: result,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  updateKyc = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { kyc_id } = z
+        .object({
+          kyc_id: objectIdSchema,
+        })
+        .parse(req.params);
+
+      const { status, note } = z
+        .object({
+          status: z.nativeEnum(KycStatus),
+          note: z.string().trim().optional(),
+        })
+        .parse(req.body);
+
+      const kyc = await kycService.updateKyc(
+        {
+          _id: kyc_id,
+        },
+        {
+          status,
+          note,
+          ...(status === KycStatus.APPROVED && {
+            note: note || undefined,
+          }),
+        },
+      );
+
+      return sendSuccess({
+        res,
+        message: "KYC updated successfully",
+        data: kyc,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
     }
   });
 }

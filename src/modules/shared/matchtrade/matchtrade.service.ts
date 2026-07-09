@@ -329,5 +329,55 @@ export class MatchtradeService {
     );
     return response.data;
   }
+  async updatePropAccount({
+    challengeUuid,
+    accountUuid,
+    phaseStep,
+    tradingDays = 0,
+  }: {
+    challengeUuid: string;
+    accountUuid: string;
+    phaseStep: number;
+    tradingDays?: number;
+  }): Promise<void> {
+    try {
+      await this.api.put(`/v2/prop/prop-accounts/${accountUuid}`, {
+        challengeUuid,
+        phaseStep,
+        tradingDays,
+        status: MatchTradeAccountState.ACTIVE,
+      });
+    } catch (error: any) {
+      console.error("Error updating account:", error.message);
+      console.log(error?.response?.data);
+      throw new Error("Failed to update account. Please try again later.");
+    }
+  }
+  async updatePropAccountStatus({
+    accountUuid,
+    status,
+  }: {
+    accountUuid: string;
+    status: MatchTradeAccountState;
+  }): Promise<void> {
+    try {
+      const mtrAccount = await this.getSingleTradingAccount(accountUuid);
+      if (!mtrAccount) {
+        throw new ApplicationError(
+          "Trading Account could not be found for update",
+          httpStatus.NOT_FOUND,
+        );
+      }
+      await this.api.put(`/v2/prop/prop-accounts/${accountUuid}`, {
+        challengeUuid: mtrAccount.challengeId,
+        phaseStep: mtrAccount.phaseStep,
+        status,
+      });
+    } catch (error: any) {
+      console.error("Error updating account:", error.message);
+      console.log(error?.response?.data);
+      throw new Error("Failed to update account. Please try again later.");
+    }
+  }
 }
 export default new MatchtradeService();
