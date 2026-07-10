@@ -348,8 +348,8 @@ export class ChallengeController {
         const { start_date, end_date } = paginationSchema.parse(req.query);
 
         const result = await challengeService.getChallengeTypesBreakdown({
-          start_date: start_date ? new Date(start_date) : undefined,
-          end_date: end_date ? new Date(end_date) : undefined,
+          start_date: start_date ? startOfDay(new Date(start_date)) : undefined,
+          end_date: end_date ? endOfDay(new Date(end_date)) : undefined,
         });
 
         return sendSuccess({
@@ -519,11 +519,11 @@ export class ChallengeController {
           filters.created_at = {};
 
           if (start_date) {
-            filters.created_at.$gte = new Date(start_date);
+            filters.created_at.$gte = startOfDay(new Date(start_date));
           }
 
           if (end_date) {
-            filters.created_at.$lte = new Date(end_date);
+            filters.created_at.$lte = endOfDay(new Date(end_date));
           }
         }
 

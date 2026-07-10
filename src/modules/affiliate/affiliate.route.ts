@@ -1,8 +1,14 @@
 import { Router } from "express";
 import affiliateController from "./affiliate.controller";
 import { IS_USER_AUTH } from "../../middlewares";
+import { IS_MANAGER_AUTH } from "../manager/manager.guard";
 
 export const affiliateRoutes = Router();
+affiliateRoutes.get(
+  "/",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getAffiliates,
+);
 affiliateRoutes.get(
   "/affiliate-status",
   IS_USER_AUTH(),
@@ -32,4 +38,45 @@ affiliateRoutes.post(
   "/payout/request",
   IS_USER_AUTH(),
   affiliateController.requestAffiliatePayout,
+);
+
+affiliateRoutes.get(
+  "/overview",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getManagerAffiliateOverview,
+);
+affiliateRoutes.get(
+  "/:affiliateId/metrics",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getManagerAffiliateMetrics,
+);
+affiliateRoutes.get(
+  "/:affiliateId/referrals",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getAffiliateReferrals,
+);
+affiliateRoutes.patch(
+  "/:affiliateId/update-status",
+  IS_MANAGER_AUTH(["affiliate.manage"]),
+  affiliateController.updateAffiliateStatus,
+);
+affiliateRoutes.get(
+  "/manager/payouts",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getManagerAffiliatePayouts,
+);
+affiliateRoutes.get(
+  "/manager/payouts/:payout_id",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getAffiliatePayout,
+);
+affiliateRoutes.patch(
+  "/manager/payouts/:payout_id",
+  IS_MANAGER_AUTH(["affiliate.manage"]),
+  affiliateController.updateAffiliatePayout,
+);
+affiliateRoutes.get(
+  "/:affiliateId",
+  IS_MANAGER_AUTH(["affiliate.view"]),
+  affiliateController.getAffiliate,
 );

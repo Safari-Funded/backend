@@ -27,10 +27,25 @@ managerRoutes.post(
   IS_MANAGER_AUTH(["staff.manage"]),
   staffController.createRole,
 );
+managerRoutes.get(
+  "/roles/:role_id",
+  IS_MANAGER_AUTH(["staff.manage"]),
+  staffController.getRole,
+);
 managerRoutes.patch(
   "/roles/:role_id",
   IS_MANAGER_AUTH(["staff.manage"]),
   staffController.updateRole,
+);
+managerRoutes.patch(
+  "/roles/:role_id/add-permissions",
+  IS_MANAGER_AUTH(["staff.manage"]),
+  staffController.addPermissionsToRole,
+);
+managerRoutes.patch(
+  "/roles/:role_id/remove-permissions",
+  IS_MANAGER_AUTH(["staff.manage"]),
+  staffController.removePermissionsFromRole,
 );
 managerRoutes.patch(
   "/roles/:role_id/toggle",

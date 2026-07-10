@@ -8,6 +8,7 @@ export type PermissionGroupKey =
   | "audit"
   | "kyc"
   | "challenge"
+  | "affiliate"
   | "staff"
   | "discount"
   | "settings";
