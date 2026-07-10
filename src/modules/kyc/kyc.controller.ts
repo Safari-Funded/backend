@@ -17,6 +17,8 @@ import mongoose, { QueryFilter } from "mongoose";
 import { ManagerRequest } from "../manager/manager.guard";
 import UserKyc from "./models/kyc.model";
 import { objectIdSchema } from "../../helpers";
+import notificationService from "../notification/notification.service";
+import { NotificationType } from "../notification/models";
 
 export class KycController {
   getKycState = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -496,6 +498,14 @@ export class KycController {
           }),
         },
       );
+      notificationService.recordNotification({
+        user: kyc.user._id.toString(),
+        type: NotificationType.KYC,
+        title: `Your KYC status has changed`,
+        message: `Your KYC status has been updated to ${status}`,
+        meta: kyc,
+        broadcast: true,
+      });
 
       return sendSuccess({
         res,
