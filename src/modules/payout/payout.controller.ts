@@ -213,14 +213,17 @@ export class PayoutController {
         );
       }
 
-      const userShare =
-        (payload.amount_requested * challengeType.profit_split) / 100;
-      const platformShare = payload.amount_requested - userShare;
+      const userShare = (grossProfit * challengeType.profit_split) / 100;
+      const platformShare = grossProfit - userShare;
+      await matchtradeService.manualWithdrawal({
+        accountUuid: tradingAccount.mtr_uuid,
+        amount: grossProfit,
+      });
       const payout = await payoutService.createPayout({
         user: req.user!._id,
         payout_account: payoutAccount._id,
         challenge_account: tradingAccount._id,
-        gross_profit: payload.amount_requested,
+        gross_profit: grossProfit,
         profit_split: challengeType.profit_split,
         platform_share: platformShare,
         user_share: userShare,

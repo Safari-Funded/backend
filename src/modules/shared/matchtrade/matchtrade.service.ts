@@ -4,7 +4,11 @@ import {
   ChallengeGroup,
   ChallengePhases,
 } from "../../../modules/challenge/types";
-import { MatchTradeChallenges, MatchTradeSystemUuid } from "./constants";
+import {
+  MatchTradeChallenges,
+  MatchTradeSystemUuid,
+  MatchTradeWithdrawalPaymentGatewayUuid,
+} from "./constants";
 import {
   ACCOUNT_SIZES,
   AccountSizeMap,
@@ -376,6 +380,42 @@ export class MatchtradeService {
       console.error("Error updating account:", error.message);
       console.log(error?.response?.data);
       throw new Error("Failed to update account. Please try again later.");
+    }
+  }
+  async manualWithdrawal({
+    accountUuid,
+    amount,
+  }: {
+    accountUuid: string;
+    amount: number;
+  }): Promise<{
+    uuid: string;
+    created: string;
+    status: string;
+    transactionInfo: {
+      amount: number | null;
+      netAmount: number | null;
+      currency: string;
+    };
+  }> {
+    try {
+      const systemUuid = MatchTradeSystemUuid;
+      const paymentGatewayUuid = MatchTradeWithdrawalPaymentGatewayUuid;
+
+      const { data } = await this.api.post(
+        `/v2/prop/prop-accounts/${accountUuid}/payments/withdrawals/manual`,
+        {
+          systemUuid,
+          paymentGatewayUuid,
+          amount,
+          comment: "MANUAL ACCOUNT WITHDRAWAL VIA API",
+          currency: "USD",
+        },
+      );
+      return data;
+    } catch (error: any) {
+      console.error("Error withdrawing from account", error?.message);
+      throw error;
     }
   }
 }

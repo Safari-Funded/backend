@@ -16,7 +16,7 @@ import {
 import Affiliate, { AffiliateStatus } from "./models/affiliate.model";
 import affiliateService from "./affiliate.service";
 import User, { IUser } from "../user/models/user.model";
-import { QueryFilter } from "mongoose";
+import mongoose, { QueryFilter } from "mongoose";
 import { sanitizeString } from "../../helpers";
 import { ManagerRequest } from "../manager/manager.guard";
 import { AffiliatePayoutStatus, IAffiliatePayout } from "./models";
@@ -217,7 +217,11 @@ export class AffiliateController {
   );
   requestAffiliatePayout = useAsyncHandler(
     async (req: UserRequest, res: Response) => {
+      const session = await mongoose.startSession();
+
       try {
+        session.startTransaction();
+
         const payload = z
           .object({
             password: z
@@ -229,6 +233,7 @@ export class AffiliateController {
           .parse(req.body);
 
         const userId = req.user!._id.toString();
+
         await authService.isPasswordValid({
           userId,
           password: payload.password,
@@ -237,7 +242,7 @@ export class AffiliateController {
         const affiliate = await Affiliate.findOne({
           user: userId,
           status: AffiliateStatus.ACTIVE,
-        });
+        }).session(session);
 
         if (!affiliate) {
           throw new ApplicationError(
@@ -270,7 +275,7 @@ export class AffiliateController {
               AffiliatePayoutStatus.PROCESSING,
             ],
           },
-        });
+        }).session(session);
 
         if (existingPending) {
           throw new ApplicationError(
@@ -282,7 +287,7 @@ export class AffiliateController {
         const payoutAccount = await UserPayoutAccount.findOne({
           _id: payload.payout_account,
           user: userId,
-        });
+        }).session(session);
 
         if (!payoutAccount) {
           throw new ApplicationError(
@@ -291,7 +296,8 @@ export class AffiliateController {
           );
         }
 
-        const isKycCompleted = await kycService.isKycCompleted(String(userId));
+        const isKycCompleted = await kycService.isKycCompleted(userId);
+
         if (!isKycCompleted) {
           throw new ApplicationError(
             "Please complete KYC before requesting payout",
@@ -299,36 +305,45 @@ export class AffiliateController {
           );
         }
 
-        const payout = await AffiliatePayout.create({
-          user: userId,
-          affiliate: affiliate._id,
-          amount: payload.amount,
-          currency: "USD",
-          payout_account: payoutAccount._id,
-          status: AffiliatePayoutStatus.PENDING,
+        affiliate.balance -= payload.amount;
+        await affiliate.save({ session });
 
-          payout_account_snapshot: {
-            type: payoutAccount.type,
-            bank:
-              payoutAccount.type === "bank"
-                ? {
-                    bank_name: payoutAccount.bank?.bank_name,
-                    account_number: payoutAccount.bank?.account_number,
-                    account_name: payoutAccount.bank?.account_name,
-                    currency: payoutAccount.bank?.currency,
-                  }
-                : undefined,
+        const [payout] = await AffiliatePayout.create(
+          [
+            {
+              user: userId,
+              affiliate: affiliate._id,
+              amount: payload.amount,
+              currency: "USD",
+              payout_account: payoutAccount._id,
+              status: AffiliatePayoutStatus.PENDING,
 
-            crypto:
-              payoutAccount.type === "crypto"
-                ? {
-                    currency: payoutAccount.crypto?.currency,
-                    network: payoutAccount.crypto?.network,
-                    wallet_address: payoutAccount.crypto?.wallet_address,
-                  }
-                : undefined,
-          },
-        });
+              payout_account_snapshot: {
+                type: payoutAccount.type,
+                bank:
+                  payoutAccount.type === "bank"
+                    ? {
+                        bank_name: payoutAccount.bank?.bank_name,
+                        account_number: payoutAccount.bank?.account_number,
+                        account_name: payoutAccount.bank?.account_name,
+                        currency: payoutAccount.bank?.currency,
+                      }
+                    : undefined,
+                crypto:
+                  payoutAccount.type === "crypto"
+                    ? {
+                        currency: payoutAccount.crypto?.currency,
+                        network: payoutAccount.crypto?.network,
+                        wallet_address: payoutAccount.crypto?.wallet_address,
+                      }
+                    : undefined,
+              },
+            },
+          ],
+          { session },
+        );
+
+        await session.commitTransaction();
 
         return sendSuccess({
           res,
@@ -336,7 +351,10 @@ export class AffiliateController {
           data: payout,
         });
       } catch (error) {
+        await session.abortTransaction();
         return sendError({ res, error });
+      } finally {
+        await session.endSession();
       }
     },
   );

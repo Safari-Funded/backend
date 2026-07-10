@@ -136,7 +136,7 @@ export class ManagerAuthService {
         sub: string;
         type: string;
       };
-
+      console.log({ decoded });
       const managerAuth = await ManagerAuth.findOne({
         manager: decoded.sub,
         refresh_token_hash: this.hashToken(token),
