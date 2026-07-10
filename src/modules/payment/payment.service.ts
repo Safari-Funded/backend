@@ -12,6 +12,9 @@ import { ChallengePhases } from "../challenge/types";
 import Payment, { PaymentStatus } from "./models/payment.model";
 import discountService from "../discount/discount.service";
 import affiliateService from "../affiliate/affiliate.service";
+import notificationService from "../notification/notification.service";
+import { NotificationType } from "../notification/models";
+import { formatCurrency } from "../../helpers";
 
 export class PaymentService {
   async processPaymentCharge(reference: string) {
@@ -142,6 +145,21 @@ export class PaymentService {
             session,
           );
         }
+        notificationService.recordNotification({
+          user: order.user._id.toString(),
+          type: NotificationType.ORDER,
+          title: `Your order has been fulfilled`,
+          message: `Your payment for order ${order._id.toString()} has been fulfilled`,
+          meta: {
+            order_id: order._id,
+            payment_id: order.payment._id,
+            amount_paid:
+              order.payment.amount_usd > 0
+                ? formatCurrency(order.payment.amount_usd)
+                : "Giveaway",
+          },
+          broadcast: true,
+        });
 
         return challengeAccount;
       });

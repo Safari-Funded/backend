@@ -8,6 +8,10 @@ import { useLogger } from "../../../handlers";
 import matchtradeService from "../../shared/matchtrade/matchtrade.service";
 import { ChallengePhases } from "../types";
 import { markSyncCompleted } from "../account-sync.state";
+import challengeService from "../challenge.service";
+import notificationService from "../../notification/notification.service";
+import { NotificationType } from "../../notification/models";
+import { IChallengeType } from "../models";
 
 const logger = useLogger;
 
@@ -28,7 +32,9 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
     );
 
     try {
-      const account = await ChallengeAccount.findById(accountId);
+      const account = await ChallengeAccount.findById(accountId).populate<{
+        challenge_type: IChallengeType;
+      }>("challenge_type");
 
       if (!account || !account.mtr_uuid) {
         logger.warn(
@@ -111,6 +117,32 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
           },
         },
       );
+      if (isBreached) {
+        try {
+          await challengeService.recordPhaseHistory(accountId, {
+            phase: account.phase,
+            target: challengeStats.profitTarget.target,
+            achieved: challengeStats.profitTarget.current,
+            days_traded: challengeStats.daysTraded,
+            status: ChallengeAccountStatus.BREACHED,
+            completed_at: new Date(),
+          });
+          notificationService.recordNotification({
+            user: account.user._id.toString(),
+            type: NotificationType.CHALLENGE,
+            title: hasBreachedMaxLoss ? "Max Loss Breach" : "Daily Loss Breach",
+            message:
+              "Your trading account has been disabled due to a drawdown breach",
+            meta: {
+              challenge_account_id: account._id,
+              login: account.login,
+              challenge_name: account.challenge_type.name,
+              account_size: account.starting_balance,
+            },
+            broadcast: true,
+          });
+        } catch (error) {}
+      }
 
       logger.info(
         {

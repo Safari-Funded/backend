@@ -359,14 +359,14 @@ export class AffiliateController {
         }
 
         if (query.start_date || query.end_date) {
-          filters.createdAt = {};
+          filters.created_at = {};
 
           if (query.start_date) {
-            filters.createdAt.$gte = startOfDay(query.start_date);
+            filters.created_at.$gte = startOfDay(query.start_date);
           }
 
           if (query.end_date) {
-            filters.createdAt.$lte = endOfDay(query.end_date);
+            filters.created_at.$lte = endOfDay(query.end_date);
           }
         }
 

@@ -26,6 +26,8 @@ import { humanizeText, objectIdSchema } from "../../helpers";
 import ChallengeAccount from "./models/challenge-account.model";
 import { MatchTradeAccountState } from "../shared/matchtrade/types";
 import ChallengeType from "./models/challenge-types.model";
+import notificationService from "../notification/notification.service";
+import { NotificationType } from "../notification/models";
 
 export class ChallengeController {
   createChallengeType = useAsyncHandler(
@@ -726,6 +728,19 @@ export class ChallengeController {
             session,
           },
         );
+        notificationService.recordNotification({
+          user: challengeAccount.user._id.toString(),
+          type: NotificationType.CHALLENGE,
+          title: `Account upgraded to ${humanizeText(String(nextPhase.phase))}`,
+          message: `Your trading account has been upgraded to ${humanizeText(String(nextPhase.phase))}`,
+          meta: {
+            challenge_account_id: challengeAccount._id,
+            login: challengeAccount.login,
+            challenge_name: challengeAccount.challenge_type.name,
+            account_size: challengeAccount.starting_balance,
+          },
+          broadcast: true,
+        });
       });
 
       return sendSuccess({
@@ -804,7 +819,7 @@ export class ChallengeController {
           session,
         );
 
-        return await ChallengeAccount.findByIdAndUpdate(
+        const challenge = await ChallengeAccount.findByIdAndUpdate(
           challengeAccount._id,
           {
             status: ChallengeAccountStatus.BREACHED,
@@ -816,6 +831,20 @@ export class ChallengeController {
             returnDocument: "after",
           },
         );
+        notificationService.recordNotification({
+          user: challengeAccount.user._id.toString(),
+          type: NotificationType.CHALLENGE,
+          title: `Account breached`,
+          message: `Your trading account has been manually breached for violating platform rules`,
+          meta: {
+            challenge_account_id: challengeAccount._id,
+            login: challengeAccount.login,
+            challenge_name: challengeAccount.challenge_type.name,
+            account_size: challengeAccount.starting_balance,
+          },
+          broadcast: true,
+        });
+        return challenge;
       });
 
       return sendSuccess({

@@ -38,6 +38,8 @@ import { objectIdSchema } from "../../helpers";
 import authService from "../auth/auth.service";
 import { ManagerRequest } from "../manager/manager.guard";
 import User from "../user/models/user.model";
+import notificationService from "../notification/notification.service";
+import { NotificationType } from "../notification/models";
 
 export class PayoutController {
   requestPayout = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -1080,10 +1082,30 @@ export class PayoutController {
       }
 
       const updatedPayout = await Payout.findByIdAndUpdate(payout_id, update, {
-        new: true,
+        returnDocument: "after",
       })
         .populate("user")
-        .populate("challenge_account");
+        .populate<{ challenge_account: IChallengeAccount }>(
+          "challenge_account",
+        );
+      if (!updatedPayout)
+        throw new ApplicationError(
+          "Failed to update payout",
+          httpStatus.INTERNAL_SERVER_ERROR,
+        );
+      notificationService.recordNotification({
+        user: updatedPayout.user._id.toString(),
+        type: NotificationType.PAYOUT,
+        title: `Your Payout status has changed`,
+        message: `Your Payout status has been updated to ${status}`,
+        meta: {
+          payout_id: updatedPayout._id.toString(),
+          status,
+          challenge_account_id: updatedPayout.challenge_account._id,
+          failure_reason: update.failure_reason || null,
+        },
+        broadcast: true,
+      });
 
       return sendSuccess({
         res,
