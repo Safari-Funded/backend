@@ -36,6 +36,7 @@ import { ApplicationError } from "../../../handlers";
 import httpStatus from "http-status";
 import emailService from "../../../modules/email/email.service";
 import { AccountCredentialsTemplate } from "../../../modules/email/templates";
+import { ThrowAxiosError } from "../../../handlers";
 
 export class MatchtradeService {
   private readonly api: AxiosInstance;
@@ -96,8 +97,10 @@ export class MatchtradeService {
       });
       return response.data;
     } catch (error: any) {
-      console.error("Error verifying email:", error?.message);
-      throw error;
+      throw ThrowAxiosError(
+        error,
+        "Something went wrong while verifying email",
+      );
     }
   }
   async createMatchTradeAccount(
@@ -107,8 +110,7 @@ export class MatchtradeService {
       const response = await this.api.post("/v1/accounts", createDto);
       return response.data;
     } catch (error: any) {
-      console.error("Error creating MatchTrade account:", error?.message);
-      throw error;
+      throw ThrowAxiosError(error, "Failed to MTR account");
     }
   }
   async changeAccountPassword(updateDto: ChangeMatchTradePassword) {
@@ -123,8 +125,7 @@ export class MatchtradeService {
         throw new Error("Something went wrong, try again");
       }
     } catch (error) {
-      console.log(error);
-      throw error;
+      throw ThrowAxiosError(error, "Failed to change account password");
     }
   }
   async getTradingAccounts({
@@ -163,7 +164,7 @@ export class MatchtradeService {
       const response = await this.api.get(`/v1/prop/accounts/${accountUuid}`);
       return response.data;
     } catch (error) {
-      throw error;
+      throw ThrowAxiosError(error, "Failed to get trading account");
     }
   }
   async getTradingAccountByLogin(
@@ -186,7 +187,7 @@ export class MatchtradeService {
       );
       return response.data;
     } catch (error) {
-      throw error;
+      throw ThrowAxiosError(error, "Failed to get prop account");
     }
   }
   async getAllPropAccounts({
@@ -290,8 +291,7 @@ export class MatchtradeService {
         password,
       };
     } catch (error: any) {
-      console.log(error?.message);
-      throw error;
+      throw ThrowAxiosError(error, "Failed to create account");
     }
   }
   async enrollForChallenge({
@@ -322,8 +322,7 @@ export class MatchtradeService {
       console.log(response.data);
       return response.data;
     } catch (error) {
-      console.error("Error enrolling for challenge:", error);
-      throw error;
+      throw ThrowAxiosError(error, "Error enrolling for challenge.");
     }
   }
   async getTradingTargets(accountUuid: string): Promise<IMtrTradingTargets> {
@@ -351,9 +350,10 @@ export class MatchtradeService {
         status: MatchTradeAccountState.ACTIVE,
       });
     } catch (error: any) {
-      console.error("Error updating account:", error.message);
-      console.log(error?.response?.data);
-      throw new Error("Failed to update account. Please try again later.");
+      throw ThrowAxiosError(
+        error,
+        "Failed to update account. Please try again later.",
+      );
     }
   }
   async updatePropAccountStatus({
@@ -377,9 +377,10 @@ export class MatchtradeService {
         status,
       });
     } catch (error: any) {
-      console.error("Error updating account:", error.message);
-      console.log(error?.response?.data);
-      throw new Error("Failed to update account. Please try again later.");
+      throw ThrowAxiosError(
+        error,
+        "Failed to update account. Please try again later.",
+      );
     }
   }
   async manualWithdrawal({
@@ -412,10 +413,10 @@ export class MatchtradeService {
           currency: "USD",
         },
       );
+
       return data;
-    } catch (error: any) {
-      console.error("Error withdrawing from account", error?.message);
-      throw error;
+    } catch (error) {
+      throw ThrowAxiosError(error, "Failed to process manual withdrawal");
     }
   }
 }

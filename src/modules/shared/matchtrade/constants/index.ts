@@ -16,4 +16,4 @@ export const MatchTradeChallenges = {
 
 export const MatchTradeSystemUuid = "684e10f4-79e9-41aa-ab35-7de24e954206";
 export const MatchTradeWithdrawalPaymentGatewayUuid =
-  "684e10f4-79e9-41aa-ab35-7de24e954206";
+  "d027f2ad-3cc4-4472-87c8-4e630d7d5029";
