@@ -28,7 +28,9 @@ import ChallengeAccount, {
 import UserKyc, { KycStatus } from "../../kyc/models/kyc.model";
 import {
   differenceInMilliseconds,
+  endOfDay,
   endOfMonth,
+  startOfDay,
   startOfMonth,
   sub,
   subMilliseconds,

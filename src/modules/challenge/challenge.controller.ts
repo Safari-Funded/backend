@@ -28,6 +28,7 @@ import { MatchTradeAccountState } from "../shared/matchtrade/types";
 import ChallengeType from "./models/challenge-types.model";
 import notificationService from "../notification/notification.service";
 import { NotificationType } from "../notification/models";
+import { endOfDay, startOfDay } from "date-fns";
 
 export class ChallengeController {
   createChallengeType = useAsyncHandler(

@@ -19,6 +19,7 @@ import UserKyc from "./models/kyc.model";
 import { objectIdSchema } from "../../helpers";
 import notificationService from "../notification/notification.service";
 import { NotificationType } from "../notification/models";
+import { endOfDay, startOfDay } from "date-fns";
 
 export class KycController {
   getKycState = useAsyncHandler(async (req: UserRequest, res: Response) => {
