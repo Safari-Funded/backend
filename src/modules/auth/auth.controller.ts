@@ -23,6 +23,7 @@ import {
 } from "../email/templates";
 import userService from "../user/user.service";
 import matchtradeService from "../shared/matchtrade/matchtrade.service";
+import Affiliate from "../affiliate/models/affiliate.model";
 
 export class AuthController {
   loginAccount = useAsyncHandler(async (req: Request, res: Response) => {
@@ -136,6 +137,7 @@ export class AuthController {
           confirm_password: z
             .string({ required_error: "Please confirm your password" })
             .min(8, "Confirm password must be at least 8 characters long"),
+          ref: z.string().optional().nullable(),
         })
         .refine((data) => data.password === data.confirm_password, {
           message: "Passwords do not match",
@@ -159,8 +161,26 @@ export class AuthController {
           httpStatus.CONFLICT,
         );
       }
+      let referredBy: any = null;
+      if (body.ref) {
+        const affiliate = await Affiliate.findOne({
+          code: body.ref.toUpperCase(),
+        });
+
+        if (affiliate) {
+          referredBy = affiliate._id;
+        }
+      }
       const { user, code } = await session.withTransaction(async () => {
-        const [createdUser] = await User.create([body], { session });
+        const [createdUser] = await User.create(
+          [
+            {
+              ...body,
+              referred_by: referredBy,
+            },
+          ],
+          { session },
+        );
 
         const hashedPass = await hashPassword(body.password);
 

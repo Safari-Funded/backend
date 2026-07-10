@@ -253,7 +253,6 @@ export class MatchtradeService {
       if (accountExists) {
         return accountExists;
       }
-      console.log({ password });
       const createdUser = await this.createMatchTradeAccount({
         email: user.email,
         password,

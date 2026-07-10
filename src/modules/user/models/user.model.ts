@@ -1,6 +1,7 @@
 import { HydratedDocument, model, Model, Schema, Types } from "mongoose";
 import { ICountry, ITimestamps } from "../../shared/types";
 import { IMedia } from "../../media/models";
+import { IAffiliate } from "../../affiliate/models";
 export enum UserStatus {
   VERIFIED = "verified",
   NEW = "new",
@@ -30,6 +31,7 @@ export type IUser = HydratedDocument<
     avatar?: Types.ObjectId | IMedia;
     last_activity?: Date | null;
     is_disabled: boolean;
+    referred_by?: Types.ObjectId | IAffiliate;
   } & ITimestamps
 >;
 export interface IUserModel extends Model<IUser> {
@@ -114,6 +116,12 @@ const UserSchema: Schema = new Schema<IUser>(
     is_disabled: {
       type: Boolean,
       default: false,
+    },
+    referred_by: {
+      type: Schema.Types.ObjectId,
+      ref: "Affiliate",
+      default: null,
+      index: true,
     },
   },
   {

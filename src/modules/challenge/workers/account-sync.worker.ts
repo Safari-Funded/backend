@@ -6,8 +6,8 @@ import ChallengeAccount, {
 import { IEnqueueAccounForSync } from "../queues";
 import { useLogger } from "../../../handlers";
 import matchtradeService from "../../shared/matchtrade/matchtrade.service";
-import { IS_DEV } from "../../../config";
 import { ChallengePhases } from "../types";
+import { markSyncCompleted } from "../account-sync.state";
 
 const logger = useLogger;
 
@@ -28,7 +28,6 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
     );
 
     try {
-      if (IS_DEV) return;
       const account = await ChallengeAccount.findById(accountId);
 
       if (!account || !account.mtr_uuid) {
@@ -43,48 +42,67 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
 
         return;
       }
+
       const challengeStats = await matchtradeService.getTradingTargets(
         account.mtr_uuid,
       );
+
       const hasBreachedMaxLoss =
         challengeStats.maxLoss.current >= challengeStats.maxLoss.target;
+
       const hasBreachedMaxDailyLoss =
         challengeStats.maxDailyLoss.current >=
         challengeStats.maxDailyLoss.target;
+
       const isBreached = hasBreachedMaxLoss || hasBreachedMaxDailyLoss;
+
       const hasReachedProfitTarget =
         challengeStats.profitTarget.current >=
         challengeStats.profitTarget.target;
+
       const isPassed =
         account.phase !== ChallengePhases.FUNDED && hasReachedProfitTarget;
+
       await ChallengeAccount.updateOne(
-        { _id: accountId },
+        {
+          _id: accountId,
+        },
         {
           $set: {
             balance,
             equity,
+
             last_synced_at: new Date(),
             updated_at: new Date(),
+
             days_traded: challengeStats.daysTraded,
+
             ...(isBreached && {
               status: ChallengeAccountStatus.BREACHED,
               breached_at: new Date(),
             }),
+
             ...(isPassed && {
               is_ready_for_evaluation: true,
             }),
+
             challenge_progress: {
               days_traded: challengeStats.daysTraded,
+
               active_days: challengeStats.activeDays,
+
               profit: challengeStats.profit ?? null,
+
               max_daily_loss: {
                 current: challengeStats.maxDailyLoss.current,
                 target: challengeStats.maxDailyLoss.target,
               },
+
               max_loss: {
                 current: challengeStats.maxLoss.current,
                 target: challengeStats.maxLoss.target,
               },
+
               profit_target: {
                 current: challengeStats.profitTarget.current,
                 target: challengeStats.profitTarget.target,
@@ -104,17 +122,6 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
         },
         "Account updated successfully",
       );
-
-      logger.info(
-        {
-          event: "account_sync_duration",
-          jobId: job.id,
-          durationMs: Date.now() - startTime,
-        },
-        "Sync completed",
-      );
-
-      return;
     } catch (err: any) {
       logger.error(
         {
@@ -127,10 +134,19 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
         "Account sync failed",
       );
 
-      return;
+      throw err;
+    } finally {
+      logger.info(
+        {
+          event: "account_sync_duration",
+          jobId: job.id,
+          durationMs: Date.now() - startTime,
+        },
+        "Sync finished",
+      );
     }
   },
-  1,
+  5,
   {
     limiter: {
       max: 5,
@@ -138,3 +154,41 @@ export const accountSyncWorker = createWorker<IEnqueueAccounForSync>(
     },
   },
 );
+
+accountSyncWorker.on("completed", async (job) => {
+  await markSyncCompleted();
+
+  logger.info(
+    {
+      event: "sync_job_completed",
+
+      jobId: job.id,
+    },
+
+    "Account sync completed",
+  );
+});
+
+accountSyncWorker.on("failed", async (job, error) => {
+  if (!job) return;
+
+  const attempts = job.opts.attempts ?? 1;
+
+  const isFinalAttempt = job.attemptsMade >= attempts;
+
+  if (isFinalAttempt) {
+    await markSyncCompleted();
+  }
+
+  logger.error(
+    {
+      event: "sync_job_failed",
+
+      jobId: job.id,
+
+      error: error.message,
+    },
+
+    "Account sync failed",
+  );
+});
