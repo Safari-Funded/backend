@@ -110,7 +110,7 @@ export class AffiliateService {
     session?: ClientSession,
   ): Promise<IAffiliate> {
     const affiliate = await Affiliate.findOneAndUpdate(filter, update, {
-      new: true,
+      returnDocument: "after",
       session,
     });
 
@@ -165,27 +165,158 @@ export class AffiliateService {
   async getAffiliates(
     filters: QueryFilter<IAffiliate>,
     options: PaginationOptions,
-  ): Promise<PaginatedResult<IAffiliate>> {
+  ): Promise<PaginatedResult<any>> {
     try {
-      return await usePaginate<IAffiliate>({
-        model: Affiliate,
-        filters,
-        options: {
-          ...options,
-          populate: [
-            {
-              path: "user",
-            },
-          ],
+      const page = Math.max(1, Number(options.page ?? 1));
+      const perPage = Math.max(1, Number(options.per_page ?? 10));
+
+      const skip = (page - 1) * perPage;
+
+      const [result] = await Affiliate.aggregate([
+        {
+          $match: filters,
         },
-      });
+        {
+          $lookup: {
+            from: "users",
+            localField: "user",
+            foreignField: "_id",
+            as: "user",
+          },
+        },
+        {
+          $unwind: {
+            path: "$user",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+
+        {
+          $lookup: {
+            from: "users",
+            let: {
+              affiliateId: "$_id",
+            },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $eq: ["$referred_by", "$$affiliateId"],
+                  },
+                },
+              },
+              {
+                $count: "count",
+              },
+            ],
+            as: "referrals",
+          },
+        },
+
+        {
+          $lookup: {
+            from: "affiliatepayouts",
+            let: {
+              affiliateId: "$_id",
+            },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $and: [
+                      {
+                        $eq: ["$affiliate", "$$affiliateId"],
+                      },
+                      {
+                        $eq: ["$status", AffiliatePayoutStatus.COMPLETED],
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                $group: {
+                  _id: null,
+                  total_paid_out: {
+                    $sum: "$amount",
+                  },
+                },
+              },
+            ],
+            as: "payouts",
+          },
+        },
+
+        {
+          $addFields: {
+            total_referrals: {
+              $ifNull: [
+                {
+                  $arrayElemAt: ["$referrals.count", 0],
+                },
+                0,
+              ],
+            },
+
+            total_paid_out: {
+              $ifNull: [
+                {
+                  $arrayElemAt: ["$payouts.total_paid_out", 0],
+                },
+                0,
+              ],
+            },
+          },
+        },
+
+        {
+          $project: {
+            referrals: 0,
+            payouts: 0,
+          },
+        },
+
+        {
+          $facet: {
+            items: [
+              {
+                $sort: {
+                  created_at: -1,
+                },
+              },
+              {
+                $skip: skip,
+              },
+              {
+                $limit: perPage,
+              },
+            ],
+
+            total: [
+              {
+                $count: "count",
+              },
+            ],
+          },
+        },
+      ]);
+
+      const total = result.total[0]?.count ?? 0;
+
+      return {
+        items: result.items,
+        total,
+        page,
+        per_page: perPage,
+        total_pages: Math.ceil(total / perPage),
+        timestamp: new Date(),
+      };
     } catch (error: any) {
       if (error instanceof ApplicationError) throw error;
 
-      throw new Error(error?.message || "An unexpected error occurred.");
+      throw new Error(error?.message || "Failed to retrieve affiliates");
     }
   }
-
   async deleteAffiliate(
     filter: QueryFilter<IAffiliate>,
     session?: ClientSession,
@@ -276,11 +407,8 @@ export class AffiliateService {
     filter: QueryFilter<IAffiliatePayout>,
   ): Promise<IAffiliatePayout | null> {
     return AffiliatePayout.findOne(filter)
-
       .populate("user")
-
       .populate("affiliate")
-
       .populate("payout_account");
   }
 
@@ -393,15 +521,66 @@ export class AffiliateService {
       );
     }
   }
-  async getAffiliateMetrics(affiliateId: string): Promise<IAffiliateMetrics> {
-    const affiliateObjectId = new Types.ObjectId(affiliateId);
+  async getAffiliateMetrics({
+    affiliateId,
+    start_date,
+    end_date,
+  }: {
+    affiliateId?: string;
+    start_date?: Date;
+    end_date?: Date;
+  }): Promise<IAffiliateMetrics> {
+    const affiliateFilter: Record<string, any> = {};
+
+    if (affiliateId) {
+      affiliateFilter.affiliate = new Types.ObjectId(affiliateId);
+    }
+
+    const dateFilter: Record<string, Date> = {};
+
+    if (start_date) {
+      dateFilter.$gte = start_date;
+    }
+
+    if (end_date) {
+      dateFilter.$lte = end_date;
+    }
+
+    const payoutDateFilter = Object.keys(dateFilter).length
+      ? {
+          created_at: dateFilter,
+        }
+      : {};
+
+    const referralFilter = affiliateId
+      ? {
+          referred_by: new Types.ObjectId(affiliateId),
+        }
+      : {
+          referred_by: {
+            $exists: true,
+            $ne: null,
+          },
+        };
+
+    const paymentUserMatch = affiliateId
+      ? {
+          "user.referred_by": new Types.ObjectId(affiliateId),
+        }
+      : {
+          "user.referred_by": {
+            $exists: true,
+            $ne: null,
+          },
+        };
 
     const [totalEarned, pendingPayout, totalReferrals, totalSales] =
       await Promise.all([
         AffiliatePayout.aggregate([
           {
             $match: {
-              affiliate: affiliateObjectId,
+              ...affiliateFilter,
+              ...payoutDateFilter,
               status: AffiliatePayoutStatus.COMPLETED,
             },
           },
@@ -418,7 +597,8 @@ export class AffiliateService {
         AffiliatePayout.aggregate([
           {
             $match: {
-              affiliate: affiliateObjectId,
+              ...affiliateFilter,
+              ...payoutDateFilter,
               status: AffiliatePayoutStatus.PENDING,
             },
           },
@@ -432,14 +612,17 @@ export class AffiliateService {
           },
         ]),
 
-        User.countDocuments({
-          referred_by: affiliateObjectId,
-        }),
+        User.countDocuments(referralFilter),
 
         Payment.aggregate([
           {
             $match: {
               status: PaymentStatus.SUCCESS,
+              ...(Object.keys(dateFilter).length
+                ? {
+                    created_at: dateFilter,
+                  }
+                : {}),
             },
           },
           {
@@ -454,9 +637,7 @@ export class AffiliateService {
             $unwind: "$user",
           },
           {
-            $match: {
-              "user.referred_by": affiliateObjectId,
-            },
+            $match: paymentUserMatch,
           },
           {
             $group: {

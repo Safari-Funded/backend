@@ -3,3 +3,4 @@ export * from "./error.handler";
 export * from "./pagination.handler";
 export * from "./response.handler";
 export * from "./logger.handler";
+export * from "./axios-error.handler";

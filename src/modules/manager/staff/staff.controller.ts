@@ -28,7 +28,9 @@ import ChallengeAccount, {
 import UserKyc, { KycStatus } from "../../kyc/models/kyc.model";
 import {
   differenceInMilliseconds,
+  endOfDay,
   endOfMonth,
+  startOfDay,
   startOfMonth,
   sub,
   subMilliseconds,
@@ -421,6 +423,132 @@ export class StaffController {
       });
     }
   });
+  getRole = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    try {
+      const { role_id: id } = z
+        .object({
+          role_id: z.string().min(1),
+        })
+        .parse(req.params);
+      const role = await staffService.getRole({
+        _id: id,
+      });
+      if (!role) {
+        throw new ApplicationError("Role not found", httpStatus.NOT_FOUND);
+      }
+
+      return sendSuccess({
+        res,
+        message: "Role fetched successfully",
+        data: role,
+      });
+    } catch (error) {
+      return sendError({
+        res,
+        error,
+      });
+    }
+  });
+  addPermissionsToRole = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { role_id } = z
+          .object({
+            role_id: z.string().min(1),
+          })
+          .parse(req.params);
+
+        const { permissions } = z
+          .object({
+            permissions: z
+              .array(z.enum(ADMIN_PERMISSION_KEYS))
+              .min(1, "At least one permission is required"),
+          })
+          .parse(req.body);
+
+        const role = await staffService.getRole({
+          _id: role_id,
+        });
+
+        if (!role) {
+          throw new ApplicationError("Role not found", httpStatus.NOT_FOUND);
+        }
+
+        const updatedRole = await staffService.updateRole(
+          {
+            _id: role_id,
+          },
+          {
+            $addToSet: {
+              permissions: {
+                $each: permissions,
+              },
+            },
+          },
+        );
+
+        return sendSuccess({
+          res,
+          message: "Permissions added successfully",
+          data: updatedRole,
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
+  removePermissionsFromRole = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { role_id } = z
+          .object({
+            role_id: z.string().min(1),
+          })
+          .parse(req.params);
+
+        const { permissions } = z
+          .object({
+            permissions: z
+              .array(z.enum(ADMIN_PERMISSION_KEYS))
+              .min(1, "At least one permission is required"),
+          })
+          .parse(req.body);
+
+        const role = await staffService.getRole({
+          _id: role_id,
+        });
+
+        if (!role) {
+          throw new ApplicationError("Role not found", httpStatus.NOT_FOUND);
+        }
+
+        const updatedRole = await staffService.updateRole(
+          {
+            _id: role_id,
+          },
+          {
+            $pullAll: {
+              permissions,
+            },
+          },
+        );
+
+        return sendSuccess({
+          res,
+          message: "Permissions removed successfully",
+          data: updatedRole,
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
   toggleRole = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
     try {
       const { role_id: id } = z
@@ -792,9 +920,13 @@ export class StaffController {
 
         const now = new Date();
 
-        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+        const startDate = start_date
+          ? startOfDay(new Date(start_date))
+          : startOfMonth(now);
 
-        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+        const endDate = end_date
+          ? endOfDay(new Date(end_date))
+          : endOfMonth(now);
 
         const periodLength = differenceInMilliseconds(endDate, startDate);
 

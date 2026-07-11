@@ -13,11 +13,14 @@ import {
   usePaginate,
 } from "../../handlers";
 
-import Affiliate, { AffiliateStatus } from "./models/affiliate.model";
+import Affiliate, {
+  AffiliateStatus,
+  IAffiliate,
+} from "./models/affiliate.model";
 import affiliateService from "./affiliate.service";
 import User, { IUser } from "../user/models/user.model";
-import { QueryFilter } from "mongoose";
-import { sanitizeString } from "../../helpers";
+import mongoose, { QueryFilter } from "mongoose";
+import { objectIdSchema, sanitizeString } from "../../helpers";
 import { ManagerRequest } from "../manager/manager.guard";
 import { AffiliatePayoutStatus, IAffiliatePayout } from "./models";
 import AffiliatePayout from "./models/affiliate-payout.model";
@@ -25,6 +28,8 @@ import UserPayoutAccount from "../payout-account/models/payout-account.model";
 import userService from "../user/user.service";
 import kycService from "../kyc/kyc.service";
 import authService from "../auth/auth.service";
+import notificationService from "../notification/notification.service";
+import { NotificationType } from "../notification/models";
 
 export class AffiliateController {
   joinAffiliate = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -201,9 +206,9 @@ export class AffiliateController {
           );
         }
 
-        const metrics = await affiliateService.getAffiliateMetrics(
-          affiliate._id.toString(),
-        );
+        const metrics = await affiliateService.getAffiliateMetrics({
+          affiliateId: affiliate._id.toString(),
+        });
 
         return sendSuccess({
           res,
@@ -217,7 +222,11 @@ export class AffiliateController {
   );
   requestAffiliatePayout = useAsyncHandler(
     async (req: UserRequest, res: Response) => {
+      const session = await mongoose.startSession();
+
       try {
+        session.startTransaction();
+
         const payload = z
           .object({
             password: z
@@ -229,6 +238,7 @@ export class AffiliateController {
           .parse(req.body);
 
         const userId = req.user!._id.toString();
+
         await authService.isPasswordValid({
           userId,
           password: payload.password,
@@ -237,7 +247,7 @@ export class AffiliateController {
         const affiliate = await Affiliate.findOne({
           user: userId,
           status: AffiliateStatus.ACTIVE,
-        });
+        }).session(session);
 
         if (!affiliate) {
           throw new ApplicationError(
@@ -270,7 +280,7 @@ export class AffiliateController {
               AffiliatePayoutStatus.PROCESSING,
             ],
           },
-        });
+        }).session(session);
 
         if (existingPending) {
           throw new ApplicationError(
@@ -282,7 +292,7 @@ export class AffiliateController {
         const payoutAccount = await UserPayoutAccount.findOne({
           _id: payload.payout_account,
           user: userId,
-        });
+        }).session(session);
 
         if (!payoutAccount) {
           throw new ApplicationError(
@@ -291,7 +301,8 @@ export class AffiliateController {
           );
         }
 
-        const isKycCompleted = await kycService.isKycCompleted(String(userId));
+        const isKycCompleted = await kycService.isKycCompleted(userId);
+
         if (!isKycCompleted) {
           throw new ApplicationError(
             "Please complete KYC before requesting payout",
@@ -299,36 +310,45 @@ export class AffiliateController {
           );
         }
 
-        const payout = await AffiliatePayout.create({
-          user: userId,
-          affiliate: affiliate._id,
-          amount: payload.amount,
-          currency: "USD",
-          payout_account: payoutAccount._id,
-          status: AffiliatePayoutStatus.PENDING,
+        affiliate.balance -= payload.amount;
+        await affiliate.save({ session });
 
-          payout_account_snapshot: {
-            type: payoutAccount.type,
-            bank:
-              payoutAccount.type === "bank"
-                ? {
-                    bank_name: payoutAccount.bank?.bank_name,
-                    account_number: payoutAccount.bank?.account_number,
-                    account_name: payoutAccount.bank?.account_name,
-                    currency: payoutAccount.bank?.currency,
-                  }
-                : undefined,
+        const [payout] = await AffiliatePayout.create(
+          [
+            {
+              user: userId,
+              affiliate: affiliate._id,
+              amount: payload.amount,
+              currency: "USD",
+              payout_account: payoutAccount._id,
+              status: AffiliatePayoutStatus.PENDING,
 
-            crypto:
-              payoutAccount.type === "crypto"
-                ? {
-                    currency: payoutAccount.crypto?.currency,
-                    network: payoutAccount.crypto?.network,
-                    wallet_address: payoutAccount.crypto?.wallet_address,
-                  }
-                : undefined,
-          },
-        });
+              payout_account_snapshot: {
+                type: payoutAccount.type,
+                bank:
+                  payoutAccount.type === "bank"
+                    ? {
+                        bank_name: payoutAccount.bank?.bank_name,
+                        account_number: payoutAccount.bank?.account_number,
+                        account_name: payoutAccount.bank?.account_name,
+                        currency: payoutAccount.bank?.currency,
+                      }
+                    : undefined,
+                crypto:
+                  payoutAccount.type === "crypto"
+                    ? {
+                        currency: payoutAccount.crypto?.currency,
+                        network: payoutAccount.crypto?.network,
+                        wallet_address: payoutAccount.crypto?.wallet_address,
+                      }
+                    : undefined,
+              },
+            },
+          ],
+          { session },
+        );
+
+        await session.commitTransaction();
 
         return sendSuccess({
           res,
@@ -336,7 +356,10 @@ export class AffiliateController {
           data: payout,
         });
       } catch (error) {
+        await session.abortTransaction();
         return sendError({ res, error });
+      } finally {
+        await session.endSession();
       }
     },
   );
@@ -382,6 +405,466 @@ export class AffiliateController {
         });
       } catch (error) {
         return sendError({ res, error });
+      }
+    },
+  );
+
+  // Manager
+  getAffiliates = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const querySchema = paginationSchema.extend({
+          status: z.nativeEnum(AffiliateStatus).optional(),
+        });
+        const { status, start_date, end_date, search, ...options } =
+          querySchema.parse(req.query);
+
+        const filters: QueryFilter<IAffiliate> = {};
+
+        if (status) {
+          filters.status = status;
+        }
+
+        if (start_date || end_date) {
+          filters.created_at = {};
+
+          if (start_date) {
+            filters.created_at.$gte = startOfDay(new Date(start_date));
+          }
+
+          if (end_date) {
+            filters.created_at.$lte = new Date(end_date);
+          }
+        }
+
+        if (search) {
+          const searchFilters: any[] = [];
+
+          if (mongoose.isValidObjectId(search)) {
+            searchFilters.push({
+              _id: search,
+            });
+
+            searchFilters.push({
+              challenge_account: search,
+            });
+          }
+
+          const users = await User.find({
+            $or: [
+              {
+                email: {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+              {
+                first_name: {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+              {
+                last_name: {
+                  $regex: search,
+                  $options: "i",
+                },
+              },
+            ],
+          }).select("_id");
+
+          if (users.length > 0) {
+            searchFilters.push({
+              user: {
+                $in: users.map((user) => user._id),
+              },
+            });
+          }
+
+          if (searchFilters.length > 0) {
+            filters.$or = searchFilters;
+          }
+        }
+        const result = await affiliateService.getAffiliates(filters, options);
+        return sendSuccess({
+          res,
+          message: "Affiliates retrieved",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getManagerAffiliateMetrics = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+        const { affiliateId } = z
+          .object({
+            affiliateId: z.string().regex(/^[0-9a-fA-F]{24}$/),
+          })
+          .parse(req.params);
+        if (!(await affiliateService.getAffiliate({ _id: affiliateId })))
+          throw new ApplicationError(
+            "Affiliate not found",
+            httpStatus.NOT_FOUND,
+          );
+        const metrics = await affiliateService.getAffiliateMetrics({
+          affiliateId: affiliateId,
+          start_date: start_date ? startOfDay(new Date(start_date)) : undefined,
+          end_date: end_date ? new Date(end_date) : undefined,
+        });
+
+        return sendSuccess({
+          res,
+          message: "Affiliate metrics fetched successfully",
+          data: metrics,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getManagerAffiliateOverview = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const startDate = start_date
+          ? startOfDay(new Date(start_date))
+          : undefined;
+
+        const endDate = end_date ? endOfDay(new Date(end_date)) : undefined;
+
+        const [metrics, totalAffiliates, activeAffiliates] = await Promise.all([
+          affiliateService.getAffiliateMetrics({
+            start_date: startDate,
+            end_date: endDate,
+          }),
+          Affiliate.countDocuments(),
+          Affiliate.countDocuments({
+            status: AffiliateStatus.ACTIVE,
+          }),
+        ]);
+
+        return sendSuccess({
+          res,
+          message: "Affiliate overview fetched successfully",
+          data: {
+            ...metrics,
+            total_affiliates: totalAffiliates,
+            active_affiliates: activeAffiliates,
+          },
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getAffiliateReferrals = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date, search, ...options } =
+          paginationSchema.parse(req.query);
+        const { affiliateId } = z
+          .object({
+            affiliateId: z.string().regex(/^[0-9a-fA-F]{24}$/),
+          })
+          .parse(req.params);
+        if (!(await affiliateService.getAffiliate({ _id: affiliateId })))
+          throw new ApplicationError(
+            "Affiliate not found",
+            httpStatus.NOT_FOUND,
+          );
+        const filters: QueryFilter<IUser> = {
+          referred_by: affiliateId,
+        };
+        if (start_date || end_date) {
+          filters.created_at = {};
+
+          if (start_date) {
+            filters.created_at.$gte = startOfDay(
+              startOfDay(new Date(start_date)),
+            );
+          }
+
+          if (end_date) {
+            filters.created_at.$lte = endOfDay(endOfDay(new Date(end_date)));
+          }
+        }
+
+        if (search) {
+          filters.$or = [
+            {
+              first_name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              last_name: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+            {
+              email: {
+                $regex: search,
+                $options: "i",
+              },
+            },
+          ];
+        }
+
+        const users = await userService.getAllUsers(filters, options);
+
+        return sendSuccess({
+          res,
+          message: "Users fetched successfully",
+          data: users,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  updateAffiliateStatus = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { affiliateId } = z
+          .object({
+            affiliateId: z.string().regex(/^[0-9a-fA-F]{24}$/),
+          })
+          .parse(req.params);
+        const { status } = z
+          .object({
+            status: z.nativeEnum(AffiliateStatus).optional(),
+          })
+          .parse(req.body);
+        const update = await affiliateService.updateAffiliate(
+          { _id: affiliateId },
+          {
+            status,
+          },
+        );
+        return sendSuccess({
+          res,
+          message: "Affiliate status updated",
+          data: update,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getManagerAffiliatePayouts = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const query = paginationSchema
+          .extend({
+            status: z.nativeEnum(AffiliatePayoutStatus).optional(),
+            affiliate_id: objectIdSchema.optional(),
+          })
+          .parse(req.query);
+
+        const filters: QueryFilter<IAffiliatePayout> = {};
+        if (query.affiliate_id) {
+          filters.affiliate = query.affiliate_id;
+        }
+        if (query.status) {
+          filters.status = query.status;
+        }
+
+        if (query.start_date || query.end_date) {
+          filters.created_at = {};
+
+          if (query.start_date) {
+            filters.created_at.$gte = startOfDay(query.start_date);
+          }
+
+          if (query.end_date) {
+            filters.created_at.$lte = endOfDay(query.end_date);
+          }
+        }
+        if (query.search) {
+          const searchFilters: any[] = [];
+
+          if (mongoose.isValidObjectId(query.search)) {
+            searchFilters.push({
+              _id: query.search,
+            });
+
+            searchFilters.push({
+              affiliate: query.search,
+            });
+          }
+
+          const users = await User.find({
+            $or: [
+              {
+                email: {
+                  $regex: query.search,
+                  $options: "i",
+                },
+              },
+              {
+                first_name: {
+                  $regex: query.search,
+                  $options: "i",
+                },
+              },
+              {
+                last_name: {
+                  $regex: query.search,
+                  $options: "i",
+                },
+              },
+            ],
+          }).select("_id");
+
+          if (users.length > 0) {
+            searchFilters.push({
+              user: {
+                $in: users.map((user) => user._id),
+              },
+            });
+          }
+
+          if (searchFilters.length > 0) {
+            filters.$or = searchFilters;
+          }
+        }
+        const result = await affiliateService.getAffiliatePayouts(
+          filters,
+          query,
+        );
+
+        return sendSuccess({
+          res,
+          message: "Affiliate payouts fetched successfully",
+          data: result,
+        });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  getAffiliatePayout = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { payout_id } = z
+          .object({
+            payout_id: objectIdSchema,
+          })
+          .parse(req.params);
+        const payout = await affiliateService.getAffiliatePayout({
+          _id: payout_id,
+        });
+        if (!payout) {
+          throw new ApplicationError("Payout not found", httpStatus.NOT_FOUND);
+        }
+        return sendSuccess({ res, message: "Payout Retrieved", data: payout });
+      } catch (error) {
+        return sendError({ res, error });
+      }
+    },
+  );
+  updateAffiliatePayout = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { payout_id } = z
+          .object({
+            payout_id: objectIdSchema,
+          })
+          .parse(req.params);
+
+        const schema = z.object({
+          status: z.nativeEnum(AffiliatePayoutStatus),
+          failure_reason: z.string().optional(),
+        });
+
+        const { status, failure_reason } = schema.parse(req.body);
+
+        const payout = await AffiliatePayout.findById(payout_id);
+
+        if (!payout) {
+          throw new ApplicationError(
+            "Affiliate payout not found",
+            httpStatus.NOT_FOUND,
+          );
+        }
+
+        const update: Partial<IAffiliatePayout> = {
+          status,
+        };
+
+        if (status === AffiliatePayoutStatus.APPROVED) {
+          update.approved_at = new Date();
+        }
+
+        if (status === AffiliatePayoutStatus.COMPLETED) {
+          update.processed_at = new Date();
+        }
+
+        if (status === AffiliatePayoutStatus.REJECTED) {
+          if (!failure_reason) {
+            throw new ApplicationError(
+              "Failure reason is required when rejecting payout",
+              httpStatus.BAD_REQUEST,
+            );
+          }
+
+          update.failure_reason = failure_reason;
+        }
+
+        if (status === AffiliatePayoutStatus.FAILED) {
+          update.failure_reason = failure_reason || "Payout failed";
+        }
+
+        const updatedPayout = await AffiliatePayout.findByIdAndUpdate(
+          payout_id,
+          update,
+          {
+            returnDocument: "after",
+          },
+        )
+          .populate("user")
+          .populate("affiliate");
+
+        if (!updatedPayout) {
+          throw new ApplicationError(
+            "Failed to update affiliate payout",
+            httpStatus.INTERNAL_SERVER_ERROR,
+          );
+        }
+
+        notificationService.recordNotification({
+          user: updatedPayout.user._id.toString(),
+          type: NotificationType.AFFILIATE_PAYOUT,
+          title: "Your affiliate payout status has changed",
+          message: `Your affiliate payout status has been updated to ${status}`,
+          meta: {
+            payout_id: updatedPayout._id.toString(),
+            affiliate_id: updatedPayout.affiliate._id.toString(),
+            status,
+            amount: updatedPayout.amount,
+            currency: updatedPayout.currency,
+            failure_reason: updatedPayout.failure_reason || null,
+          },
+          broadcast: true,
+        });
+
+        return sendSuccess({
+          res,
+          message: "Affiliate payout updated successfully",
+          data: updatedPayout,
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
       }
     },
   );

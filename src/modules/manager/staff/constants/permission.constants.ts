@@ -101,4 +101,14 @@ export const ADMIN_PERMISSIONS: PermissionGroup[] = [
       { key: "settings.manage", label: "Manage Settings" },
     ],
   },
+  {
+    group: "affiliate",
+    permissions: [
+      { key: "affiliate.view", label: "View Affiliate" },
+      { key: "affiliate.create", label: "Create Affiliate" },
+      { key: "affiliate.update", label: "Update Affiliate" },
+      { key: "affiliate.delete", label: "Delete Affiliate" },
+      { key: "affiliate.manage", label: "Manage Affiliate" },
+    ],
+  },
 ];

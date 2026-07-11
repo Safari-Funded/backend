@@ -380,11 +380,13 @@ export class UserController {
         filters.created_at = {};
 
         if (start_date) {
-          filters.created_at.$gte = startOfDay(new Date(start_date));
+          filters.created_at.$gte = startOfDay(
+            startOfDay(new Date(start_date)),
+          );
         }
 
         if (end_date) {
-          filters.created_at.$lte = endOfDay(new Date(end_date));
+          filters.created_at.$lte = endOfDay(endOfDay(new Date(end_date)));
         }
       }
 
@@ -586,9 +588,13 @@ export class UserController {
 
         const now = new Date();
 
-        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+        const startDate = start_date
+          ? startOfDay(new Date(start_date))
+          : startOfMonth(now);
 
-        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+        const endDate = end_date
+          ? endOfDay(new Date(end_date))
+          : endOfMonth(now);
 
         const periodLength = differenceInMilliseconds(endDate, startDate);
 

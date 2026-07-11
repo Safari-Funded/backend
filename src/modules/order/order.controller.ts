@@ -31,7 +31,9 @@ import paymentService from "../payment/payment.service";
 import openexchangeService from "../shared/openexchange/openexchange.service";
 import {
   differenceInMilliseconds,
+  endOfDay,
   endOfMonth,
+  startOfDay,
   startOfMonth,
   subMilliseconds,
 } from "date-fns";
@@ -443,9 +445,13 @@ class OrderController {
 
         const now = new Date();
 
-        const startDate = start_date ? new Date(start_date) : startOfMonth(now);
+        const startDate = start_date
+          ? startOfDay(new Date(start_date))
+          : startOfMonth(now);
 
-        const endDate = end_date ? new Date(end_date) : endOfMonth(now);
+        const endDate = end_date
+          ? endOfDay(new Date(end_date))
+          : endOfMonth(now);
 
         const periodLength = differenceInMilliseconds(endDate, startDate);
 
@@ -705,11 +711,11 @@ class OrderController {
         filters.created_at = {};
 
         if (start_date) {
-          filters.created_at.$gte = new Date(start_date);
+          filters.created_at.$gte = startOfDay(new Date(start_date));
         }
 
         if (end_date) {
-          filters.created_at.$lte = new Date(end_date);
+          filters.created_at.$lte = endOfDay(new Date(end_date));
         }
       }
 

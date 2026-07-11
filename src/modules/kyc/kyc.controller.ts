@@ -19,6 +19,7 @@ import UserKyc from "./models/kyc.model";
 import { objectIdSchema } from "../../helpers";
 import notificationService from "../notification/notification.service";
 import { NotificationType } from "../notification/models";
+import { endOfDay, startOfDay } from "date-fns";
 
 export class KycController {
   getKycState = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -318,11 +319,11 @@ export class KycController {
         filters.created_at = {};
 
         if (start_date) {
-          filters.created_at.$gte = new Date(start_date);
+          filters.created_at.$gte = startOfDay(new Date(start_date));
         }
 
         if (end_date) {
-          filters.created_at.$lte = new Date(end_date);
+          filters.created_at.$lte = endOfDay(new Date(end_date));
         }
       }
 
