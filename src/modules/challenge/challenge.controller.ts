@@ -238,10 +238,17 @@ export class ChallengeController {
         },
         query,
       );
+      const updatedItems = result.items.map((i) => ({
+        ...i.toObject(),
+        phase_count: i.phase_count - 1,
+      }));
       return sendSuccess({
         res,
         message: "Challenge Types Retrieved",
-        data: result,
+        data: {
+          ...result,
+          items: updatedItems,
+        },
       });
     } catch (error) {
       return sendError({ res, error });
