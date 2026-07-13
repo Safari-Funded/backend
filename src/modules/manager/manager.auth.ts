@@ -7,6 +7,10 @@ import httpStatus from "http-status";
 import { ENV, IS_PROD } from "../../config";
 import { ApplicationError } from "../../handlers";
 import ManagerAuth from "./staff/models/manager-auth.model";
+import {
+  MAX_ACCESS_TOKEN_TIME,
+  MAX_ACCESS_TOKEN_TIME_MS,
+} from "../auth/constants";
 
 export class ManagerAuthService {
   hashToken = (token: string) => {
@@ -22,7 +26,7 @@ export class ManagerAuthService {
     res: Response;
     session?: ClientSession;
   }) {
-    const accessTokenExpiryMs = IS_PROD ? 5 * 60 * 1000 : 60 * 60 * 1000;
+    const accessTokenExpiryMs = MAX_ACCESS_TOKEN_TIME_MS;
 
     const refreshTokenExpiryMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -32,7 +36,7 @@ export class ManagerAuthService {
     };
 
     const accessToken = jwt.sign(payload, ENV.JWT_ACCESS_SECRET, {
-      expiresIn: IS_PROD ? "5m" : "1h",
+      expiresIn: MAX_ACCESS_TOKEN_TIME,
     });
 
     const refreshToken = jwt.sign(payload, ENV.JWT_REFRESH_SECRET, {
