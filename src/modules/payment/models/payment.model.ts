@@ -12,6 +12,7 @@ export enum PaymentMethod {
   GIVEAWAY = "giveaway",
   TRANSACTPAY = "transactpay",
   KORAPAY = "korapay",
+  MATCH2PAY = "match2pay",
 }
 
 export type IPayment = HydratedDocument<

@@ -41,6 +41,7 @@ import { ManagerRequest } from "../manager/manager.guard";
 import { QueryFilter } from "mongoose";
 import User from "../user/models/user.model";
 import { objectIdSchema } from "../../helpers";
+import match2payService from "../shared/match2pay/match2pay.service";
 
 class OrderController {
   getPaymentGateways = useAsyncHandler(async (req: Request, res: Response) => {
@@ -267,7 +268,7 @@ class OrderController {
       const discountAmountUsd = discountResult?.discount_amount ?? 0;
       const isGiveaway = Math.max(finalUsdAmount, 0) === 0;
       const exchange =
-        currency === "USD" || isGiveaway
+        currency === "USD" || isGiveaway || !gateway.is_fiat
           ? {
               from_currency: "USD",
               to_currency: "USD",
@@ -369,6 +370,17 @@ class OrderController {
           email: user.email,
         });
       }
+      if (!isGiveaway && body.payment_method === PaymentMethod.MATCH2PAY) {
+        paymentData = await match2payService.initDepositRequest({
+          data: {
+            amount: result.payment.amount,
+            currency,
+            successUrl: callbackUrl,
+            reference: result.order._id.toString(),
+          },
+          user,
+        });
+      }
 
       return sendSuccess({
         res,
@@ -412,7 +424,6 @@ class OrderController {
 
         if (order.payment.payment_method === PaymentMethod.KORAPAY) {
           const result = await korapayService.getTransactionStatus(orderId);
-          console.log({ result });
           isSuccess = result.status === "success";
         }
 
@@ -856,7 +867,6 @@ class OrderController {
 
         if (order.payment.payment_method === PaymentMethod.KORAPAY) {
           const result = await korapayService.getTransactionStatus(orderId);
-          console.log({ result });
           isSuccess = result.status === "success";
         }
 

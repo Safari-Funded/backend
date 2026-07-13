@@ -314,12 +314,10 @@ export class MatchtradeService {
       const phaseStepQuery =
         phaseStep !== undefined ? `&phaseStep=${phaseStep}` : "";
       const url = `/v1/prop/accounts?instantlyActive=true${phaseStepQuery}`;
-      console.log(url);
       const response = await this.api.post(url, {
         challengeId,
         accountUuid,
       });
-      console.log(response.data);
       return response.data;
     } catch (error) {
       throw ThrowAxiosError(error, "Error enrolling for challenge.");
