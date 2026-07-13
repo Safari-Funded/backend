@@ -47,13 +47,15 @@ const envSchema = z.object({
 
   // Openexchange
   OPEN_EXCHANGE_RATES_ID: z.string(),
+
+  // Match2Pay
+  MATCH2PAY_API_URL: z.string(),
+  MATCH2PAY_API_SECRET: z.string(),
+  MATCH2PAY_API_TOKEN: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {
-  useLogger.error(
-    parsedEnv.error.format(),
-    "❌ Invalid environment variables:",
-  );
+  useLogger.info(parsedEnv.error.format(), "❌ Invalid environment variables:");
   const missingVariables = Object.keys(envSchema.shape).filter(
     (key) => !process.env[key],
   );

@@ -36,7 +36,6 @@ class EmailService {
 
   public useEmailQueue = async (emailData: EmailInterface) => {
     await emailQueue.add("sendEmail", emailData);
-    console.log({ email: emailData.to }, "Email queued successfully");
   };
 }
 

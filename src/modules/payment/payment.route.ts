@@ -8,3 +8,4 @@ paymentRoutes.post(
   "/webhook/transactpay",
   paymentController.handleTransactpayWebhook,
 );
+paymentRoutes.post("/webhook/m2p/:ref", paymentController.handleM2Pwebhook);

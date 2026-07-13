@@ -13,6 +13,8 @@ import { IKorapayCheckoutWebhookPayload } from "../shared/korapay/types";
 import { paymentQueue } from "./payment.queue";
 import { ITransactPayOrderPaymentResponse } from "../shared/transactpay/types";
 import transactpayService from "../shared/transactpay/transactpay.service";
+import match2payService from "../shared/match2pay/match2pay.service";
+import { IM2PCallbackResponse, M2PStatus } from "../shared/match2pay/types";
 class PaymentController {
   handleKorapayWebhook = useAsyncHandler(
     async (req: Request, res: Response) => {
@@ -31,7 +33,7 @@ class PaymentController {
           });
           console.log(
             { reference: body.data.reference },
-            "Payment Queued for processing",
+            "Payment Queued for processing via Korapay",
           );
         }
         return sendSuccess({ res, message: "Webhook received", data: {} });
@@ -59,7 +61,7 @@ class PaymentController {
           });
           console.log(
             { reference: webhookData.orderReference },
-            "Payment Queued for processing",
+            "Payment Queued for processing via Transactpay",
           );
         }
         return sendSuccess({ res, message: "Webhook received", data: {} });
@@ -68,5 +70,33 @@ class PaymentController {
       }
     },
   );
+  handleM2Pwebhook = useAsyncHandler(async (req: Request, res: Response) => {
+    try {
+      const body = req.body as unknown as IM2PCallbackResponse;
+      if (body.status === M2PStatus.DONE) {
+        const isValid = match2payService.verifyCallbackSignature(req.headers, {
+          transactionAmount: body.transactionAmount,
+          transactionCurrency: body.transactionCurrency,
+          status: body.status,
+        });
+        if (isValid && req.params.ref) {
+          await paymentQueue.add("processCharge", {
+            reference: String(req.params.ref),
+          });
+          console.log(
+            { reference: String(req.params.ref) },
+            "Payment Queued for processing via M2P",
+          );
+        }
+      }
+      return sendSuccess({
+        res,
+        message: "Webhook received",
+        data: {},
+      });
+    } catch (error) {
+      return sendError({ res, error });
+    }
+  });
 }
 export default new PaymentController();
