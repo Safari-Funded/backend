@@ -10,6 +10,7 @@ import httpStatus from "http-status";
 import { comparePassword, generateNumericCode } from "../../helpers";
 import { ENV, IS_PROD } from "../../config";
 import { Response } from "express";
+import { MAX_ACCESS_TOKEN_TIME, MAX_ACCESS_TOKEN_TIME_MS } from "./constants";
 export class AuthService {
   async createUserAuth({
     user,
@@ -150,14 +151,14 @@ export class AuthService {
     res: Response;
     session?: ClientSession;
   }) {
-    const ACCESS_TOKEN_EXPIRY_MS = IS_PROD ? 5 * 60 * 1000 : 60 * 60 * 1000;
+    const ACCESS_TOKEN_EXPIRY_MS = MAX_ACCESS_TOKEN_TIME_MS;
     const REFRESH_TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
     const payload = {
       sub: userId,
       type: "user",
     };
     const accessToken = jwt.sign(payload, ENV.JWT_ACCESS_SECRET, {
-      expiresIn: IS_PROD ? "5m" : "1h",
+      expiresIn: MAX_ACCESS_TOKEN_TIME,
     });
 
     const refreshToken = jwt.sign(payload, ENV.JWT_REFRESH_SECRET, {
