@@ -727,7 +727,9 @@ export class ChallengeController {
           {
             phase: nextPhase.phase,
             days_traded: 0,
-
+            is_ready_for_evaluation: false,
+            balance: challengeAccount.starting_balance,
+            equity: challengeAccount.equity,
             ...(nextPhase.phase === ChallengePhases.FUNDED && {
               funded_at: new Date(),
             }),
@@ -922,6 +924,7 @@ export class ChallengeController {
               status: ChallengeAccountStatus.ACTIVE,
               breached_at: null,
               breached_reason: null,
+              is_ready_for_evaluation: false,
             },
             {
               session,
