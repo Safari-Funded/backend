@@ -1,7 +1,11 @@
 import axios, { AxiosInstance } from "axios";
 import { ENV } from "../../../config";
 import crypto from "crypto";
-import { ApplicationError, ThrowAxiosError } from "../../../handlers";
+import {
+  ApplicationError,
+  ThrowAxiosError,
+  useProxyRequest,
+} from "../../../handlers";
 import {
   ICreateM2PDeposit,
   IM2PCheckoutResult,
@@ -11,17 +15,7 @@ import {
 } from "./types";
 import { IUser } from "../../user/models";
 export class Match2PayService {
-  private readonly api: AxiosInstance;
-
-  constructor() {
-    this.api = axios.create({
-      baseURL: ENV.MATCH2PAY_API_URL,
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "Thunder Client (https://www.thunderclient.com)",
-      },
-    });
-  }
+  constructor() {}
   private getPaymentGatewayName(currency: M2PCurrencies | string) {
     switch (currency) {
       case M2PCurrencies.BTC:
@@ -32,6 +26,8 @@ export class Match2PayService {
         return M2PGateways.USX;
       case M2PCurrencies.UST:
         return M2PGateways.UST;
+      case M2PCurrencies.UCC:
+        return M2PGateways.UCC;
       case M2PCurrencies.BNB:
         return M2PGateways.BNB;
       default:
@@ -49,9 +45,9 @@ export class Match2PayService {
         return "";
       }
 
-      if (typeof value === "number") {
-        return key === "amount" ? value.toFixed(2) : String(value);
-      }
+      // if (typeof value === "number") {
+      //   return key === "amount" ? value.toFixed(8) : String(value);
+      // }
 
       if (typeof value === "object") {
         return `{${Object.entries(value)
@@ -147,7 +143,9 @@ export class Match2PayService {
   }): Promise<string> {
     try {
       const timestamp = Date.now();
+
       const gatewayName = this.getPaymentGatewayName(data.currency);
+
       const payload: ICreateM2PDeposit = {
         amount: data.amount,
         apiToken: ENV.MATCH2PAY_API_TOKEN,
@@ -186,13 +184,23 @@ export class Match2PayService {
       };
 
       const signature = this.generateSignature(payload);
-      const response = await this.api.post<IM2PCheckoutResult>(
-        "/payment/deposit",
-        {
+
+      const response = await useProxyRequest<IM2PCheckoutResult>({
+        url: "/payment/deposit",
+        method: "POST",
+        data: {
           ...payload,
           signature,
         },
-      );
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "Thunder Client (https://www.thunderclient.com)",
+        },
+        config: {
+          baseURL: ENV.MATCH2PAY_API_URL,
+        },
+      });
+
       return response.data.checkoutUrl;
     } catch (error: any) {
       throw ThrowAxiosError(error, "Failed to init deposit");

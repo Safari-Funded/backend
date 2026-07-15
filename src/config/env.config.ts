@@ -52,6 +52,13 @@ const envSchema = z.object({
   MATCH2PAY_API_URL: z.string(),
   MATCH2PAY_API_SECRET: z.string(),
   MATCH2PAY_API_TOKEN: z.string(),
+
+  // QUOTAGUARD
+  QUOTAGUARDSTATIC_URL: z.string(),
+
+  // Now Payments
+  NOWPAYMENTS_API_KEY: z.string(),
+  NOWPAYMENTS_IPN_KEY: z.string(),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {

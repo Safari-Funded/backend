@@ -42,6 +42,7 @@ import { QueryFilter } from "mongoose";
 import User from "../user/models/user.model";
 import { objectIdSchema } from "../../helpers";
 import match2payService from "../shared/match2pay/match2pay.service";
+import exchangeService from "../shared/exchange/exchange.service";
 
 class OrderController {
   getPaymentGateways = useAsyncHandler(async (req: Request, res: Response) => {
@@ -66,7 +67,7 @@ class OrderController {
 
       const { to_currency, amount } = querySchema.parse(req.query);
 
-      const result = await openexchangeService.convert({
+      const result = await exchangeService.convert({
         to: to_currency.toUpperCase(),
         amount,
       });
@@ -131,13 +132,12 @@ class OrderController {
                 to_amount: feeUsd,
                 rate: 1,
               }
-            : await openexchangeService.convert({
+            : await exchangeService.convert({
                 to: currency,
                 amount: feeUsd,
               });
 
         const originalAmount = exchange.to_amount;
-
         const discountResult = await applyDiscountToOrder({
           code: body.discount_code,
           challengeTypeIds: [challenge._id.toString()],
@@ -246,12 +246,12 @@ class OrderController {
               to_amount: 1,
               rate: 1,
             }
-          : await openexchangeService.convert({
+          : await exchangeService.convert({
               to: currency,
               amount: feeUsd,
             });
 
-      const originalAmount = feeUsd * (baseExchange.rate ?? 1);
+      const originalAmount = baseExchange.to_amount;
 
       let discountResult = null;
 
@@ -268,7 +268,7 @@ class OrderController {
       const discountAmountUsd = discountResult?.discount_amount ?? 0;
       const isGiveaway = Math.max(finalUsdAmount, 0) === 0;
       const exchange =
-        currency === "USD" || isGiveaway || !gateway.is_fiat
+        currency === "USD" || isGiveaway
           ? {
               from_currency: "USD",
               to_currency: "USD",
@@ -276,7 +276,7 @@ class OrderController {
               to_amount: finalUsdAmount,
               rate: 1,
             }
-          : await openexchangeService.convert({
+          : await exchangeService.convert({
               to: currency,
               amount: finalUsdAmount,
             });
