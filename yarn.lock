@@ -725,6 +725,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"agent-base@npm:^7.0.2":
+  version: 7.1.4
+  resolution: "agent-base@npm:7.1.4"
+  checksum: 10c0/c2c9ab7599692d594b6a161559ada307b7a624fa4c7b03e3afdb5a5e31cd0e53269115b620fcab024c5ac6a6f37fa5eb2e004f076ad30f5f7e6b8b671f7b35fe
+  languageName: node
+  linkType: hard
+
 "ajv@npm:^6.12.4":
   version: 6.15.0
   resolution: "ajv@npm:6.15.0"
@@ -2428,6 +2435,16 @@ __metadata:
   version: 1.8.1
   resolution: "http-status@npm:1.8.1"
   checksum: 10c0/6e4d66e87e50dbffd9023648cbb9869cc894efba0b919aa358753f5ae4249473c21e3cf122578ba0196727f34d77700f3c5eedc46388f63f5045e64921a86cef
+  languageName: node
+  linkType: hard
+
+"https-proxy-agent@npm:6":
+  version: 6.2.1
+  resolution: "https-proxy-agent@npm:6.2.1"
+  dependencies:
+    agent-base: "npm:^7.0.2"
+    debug: "npm:4"
+  checksum: 10c0/18fb405545c54c0c5131f3c6bedecf36c73095dac368c234e5775e655a0fa176e091d9fd651c9b9e9daadf6dac415116de04f76d791642216b32cc32a8592ebc
   languageName: node
   linkType: hard
 
@@ -4539,6 +4556,7 @@ __metadata:
     express: "npm:^5.2.1"
     helmet: "npm:^7.1.0"
     http-status: "npm:^1.8.1"
+    https-proxy-agent: "npm:6"
     ioredis: "npm:^5.11.1"
     jsonwebtoken: "npm:^9.0.2"
     luxon: "npm:^3.7.2"
