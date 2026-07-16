@@ -13,6 +13,41 @@ export const PAYMENT_GATEWAYS = [
         id: "NGN",
         label: "Nigerian Naira",
       },
+      {
+        symbol: "GH₵",
+        id: "GHS",
+        label: "Ghanaian Cedi",
+      },
+      {
+        symbol: "KSh",
+        id: "KES",
+        label: "Kenyan Shilling",
+      },
+      {
+        symbol: "R",
+        id: "ZAR",
+        label: "South African Rand",
+      },
+      {
+        symbol: "FCFA",
+        id: "XAF",
+        label: "Central African franc",
+      },
+      {
+        symbol: "CFA",
+        id: "XOF",
+        label: "West African franc",
+      },
+      {
+        symbol: "£E",
+        id: "EGP",
+        label: "Egyptian Pound",
+      },
+      {
+        symbol: "TSh",
+        id: "TZS",
+        label: "Tanzanian Shilling",
+      },
     ],
   },
   {
