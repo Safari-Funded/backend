@@ -21,7 +21,7 @@ export class NowPaymentService {
   }
 
   private formatAmount = (value: number) =>
-    value >= 1 ? Number(value.toFixed(2)) : Number(value.toFixed(6));
+    value >= 1 ? Number(value.toFixed(2)) : Number(value.toFixed(8));
 
   private getPriceEstimate = async ({
     amount,
