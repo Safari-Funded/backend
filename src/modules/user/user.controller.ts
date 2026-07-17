@@ -1,6 +1,7 @@
 import httpStatus from "http-status";
 import {
   ApplicationError,
+  exportQueue,
   paginationSchema,
   sendError,
   sendSuccess,
@@ -33,6 +34,7 @@ import {
   differenceInMilliseconds,
   endOfDay,
   endOfMonth,
+  format,
   startOfDay,
   startOfMonth,
   subMilliseconds,
@@ -367,7 +369,7 @@ export class UserController {
         status: z.nativeEnum(UserStatus).optional(),
       });
 
-      const { search, status, start_date, end_date, ...otherQuery } =
+      const { search, status, start_date, end_date, is_export, ...otherQuery } =
         querySchema.parse(req.query);
 
       const filters: Record<string, any> = {};
@@ -411,6 +413,44 @@ export class UserController {
             },
           },
         ];
+      }
+      if (is_export) {
+        await exportQueue.add("users", {
+          email: req.manager!.email,
+          subject: "Users Export",
+          model: "User",
+          fileName: "User",
+          filter: filters,
+          columns: [
+            {
+              header: "First Name",
+              key: "first_name",
+            },
+            {
+              header: "Last Name",
+              key: "last_name",
+            },
+            {
+              header: "Email",
+              key: "email",
+            },
+            {
+              header: "Phone",
+              key: "phone_number",
+            },
+            {
+              header: "Joined",
+              key: "created_at",
+              formatter: (date) => format(new Date(date), "dd MMM yyyy"),
+            },
+          ],
+        });
+
+        return sendSuccess({
+          res,
+          message: "Export started successfully",
+          data: {},
+        });
       }
 
       const users = await userService.getAllUsers(filters, otherQuery);

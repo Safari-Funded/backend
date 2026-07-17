@@ -28,7 +28,7 @@ export const paginationSchema = z.object({
     .optional()
     .transform((val) => (val ? parseDate(val) : undefined)),
 
-  export: z
+  is_export: z
     .string()
     .optional()
     .transform((val) => val === "true"),

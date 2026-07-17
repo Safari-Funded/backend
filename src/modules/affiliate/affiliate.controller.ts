@@ -1,10 +1,10 @@
 import { Response } from "express";
 import z from "zod";
 import httpStatus from "http-status";
-import { startOfDay, endOfDay } from "date-fns";
+import { startOfDay, endOfDay, format } from "date-fns";
 
 import { UserRequest } from "../../middlewares";
-import { useAsyncHandler } from "../../handlers";
+import { exportQueue, useAsyncHandler } from "../../handlers";
 import {
   ApplicationError,
   paginationSchema,
@@ -20,7 +20,7 @@ import Affiliate, {
 import affiliateService from "./affiliate.service";
 import User, { IUser } from "../user/models/user.model";
 import mongoose, { QueryFilter } from "mongoose";
-import { objectIdSchema, sanitizeString } from "../../helpers";
+import { formatCurrency, objectIdSchema, sanitizeString } from "../../helpers";
 import { ManagerRequest } from "../manager/manager.guard";
 import { AffiliatePayoutStatus, IAffiliatePayout } from "./models";
 import AffiliatePayout from "./models/affiliate-payout.model";
@@ -416,7 +416,7 @@ export class AffiliateController {
         const querySchema = paginationSchema.extend({
           status: z.nativeEnum(AffiliateStatus).optional(),
         });
-        const { status, start_date, end_date, search, ...options } =
+        const { status, start_date, end_date, search, is_export, ...options } =
           querySchema.parse(req.query);
 
         const filters: QueryFilter<IAffiliate> = {};
@@ -484,6 +484,62 @@ export class AffiliateController {
           if (searchFilters.length > 0) {
             filters.$or = searchFilters;
           }
+        }
+        if (is_export) {
+          await exportQueue.add("affiliates", {
+            email: req.manager!.email,
+            subject: "Affiliate Export",
+            model: "Affiliate",
+            fileName: "Affiliate",
+            filter: filters,
+            populate: [
+              {
+                path: "user",
+              },
+            ],
+            columns: [
+              {
+                header: "ID",
+                key: "_id",
+              },
+              {
+                header: "First Name",
+                key: "user.first_name",
+              },
+              {
+                header: "Last Name",
+                key: "user.last_name",
+              },
+              {
+                header: "Email",
+                key: "user.email",
+              },
+              {
+                header: "Phone Number",
+                key: "user.phone_number",
+              },
+              {
+                header: "Code",
+                key: "code",
+              },
+              {
+                header: "Balance",
+                key: "balance",
+                formatter: (val) => formatCurrency(val),
+              },
+              {
+                header: "Joined",
+                key: "created_at",
+                formatter: (val) => format(new Date(val), "dd MMM yyyy"),
+              },
+            ],
+          });
+
+          return sendSuccess({
+            res,
+            message: "Export started successfully",
+            data: {},
+          });
         }
         const result = await affiliateService.getAffiliates(filters, options);
         return sendSuccess({
@@ -734,6 +790,63 @@ export class AffiliateController {
           if (searchFilters.length > 0) {
             filters.$or = searchFilters;
           }
+        }
+        if (query.is_export) {
+          await exportQueue.add("affiliate-payout", {
+            email: req.manager!.email,
+            subject: "AffiliatePayout Export",
+            model: "AffiliatePayout",
+            fileName: "AffiliatePayout",
+            filter: filters,
+            populate: [
+              {
+                path: "user",
+              },
+            ],
+            columns: [
+              {
+                header: "ID",
+                key: "_id",
+              },
+              {
+                header: "First Name",
+                key: "user.first_name",
+              },
+              {
+                header: "Last Name",
+                key: "user.last_name",
+              },
+              {
+                header: "Email",
+                key: "user.email",
+              },
+              {
+                header: "Phone Number",
+                key: "user.phone_number",
+              },
+              {
+                header: "Amount",
+                key: "amount",
+                formatter: (val) => formatCurrency(val),
+              },
+              {
+                header: "Status",
+                key: "status",
+                formatter: (val) => formatCurrency(val),
+              },
+              {
+                header: "Joined",
+                key: "created_at",
+                formatter: (val) => format(new Date(val), "dd MMM yyyy"),
+              },
+            ],
+          });
+
+          return sendSuccess({
+            res,
+            message: "Export started successfully",
+            data: {},
+          });
         }
         const result = await affiliateService.getAffiliatePayouts(
           filters,
