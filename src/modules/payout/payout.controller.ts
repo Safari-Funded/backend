@@ -1,6 +1,7 @@
 import { UserRequest } from "../../middlewares";
 import {
   ApplicationError,
+  exportQueue,
   paginationSchema,
   sendError,
   sendSuccess,
@@ -35,7 +36,7 @@ import ChallengeAccount from "../challenge/models/challenge-account.model";
 import Payout, { IPayout } from "./models/payout.model";
 import mongoose, { QueryFilter, Types } from "mongoose";
 import { MIN_WITHDRAWAL_AMOUNT } from "./constants";
-import { objectIdSchema } from "../../helpers";
+import { formatCurrency, objectIdSchema } from "../../helpers";
 import authService from "../auth/auth.service";
 import { ManagerRequest } from "../manager/manager.guard";
 import User from "../user/models/user.model";
@@ -932,8 +933,15 @@ export class PayoutController {
         status: z.nativeEnum(PayoutStatus).optional(),
       });
 
-      const { user_id, status, start_date, end_date, search, ...options } =
-        querySchema.parse(req.query);
+      const {
+        user_id,
+        status,
+        start_date,
+        end_date,
+        search,
+        is_export,
+        ...options
+      } = querySchema.parse(req.query);
 
       const filters: QueryFilter<IPayout> = {};
 
@@ -1005,7 +1013,85 @@ export class PayoutController {
           filters.$or = searchFilters;
         }
       }
+      if (is_export) {
+        await exportQueue.add("payouts", {
+          email: req.manager!.email,
+          subject: "Payout Export",
+          model: "Payout",
+          fileName: "Payout",
+          filter: filters,
+          populate: [
+            {
+              path: "user",
+            },
+            {
+              path: "challenge_account",
+              populate: {
+                path: "challenge_type",
+                select: "-phases -price_config",
+              },
+            },
+          ],
+          columns: [
+            {
+              header: "ID",
+              key: "_id",
+            },
+            {
+              header: "First Name",
+              key: "user.first_name",
+            },
+            {
+              header: "Last Name",
+              key: "user.last_name",
+            },
+            {
+              header: "Email",
+              key: "user.email",
+            },
+            {
+              header: "Challenge Account",
+              key: "challenge_account.login",
+            },
+            {
+              header: "Account Size",
+              key: "challenge_account.starting_balance",
+              formatter: (val) => formatCurrency(val),
+            },
+            {
+              header: "Gross Profit",
+              key: "gross_profit",
+            },
+            {
+              header: "Profit Split",
+              key: "profit_split",
+            },
+            {
+              header: "User Share",
+              key: "user_share",
+            },
+            {
+              header: "Platform Share",
+              key: "platform_share",
+            },
+            {
+              header: "Status",
+              key: "status",
+            },
+            {
+              header: "Date",
+              key: "created_at",
+              formatter: (val) => format(new Date(val), "dd MMM yyyy"),
+            },
+          ],
+        });
 
+        return sendSuccess({
+          res,
+          message: "Export started successfully",
+          data: {},
+        });
+      }
       const result = await usePaginate<IPayout>({
         model: Payout,
         filters,

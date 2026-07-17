@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import {
   ApplicationError,
+  exportQueue,
   paginationSchema,
   sendError,
   sendSuccess,
@@ -33,6 +34,7 @@ import {
   differenceInMilliseconds,
   endOfDay,
   endOfMonth,
+  format,
   startOfDay,
   startOfMonth,
   subMilliseconds,
@@ -40,7 +42,7 @@ import {
 import { ManagerRequest } from "../manager/manager.guard";
 import { QueryFilter } from "mongoose";
 import User from "../user/models/user.model";
-import { objectIdSchema } from "../../helpers";
+import { formatCurrency, objectIdSchema } from "../../helpers";
 import match2payService from "../shared/match2pay/match2pay.service";
 import exchangeService from "../shared/exchange/exchange.service";
 
@@ -705,8 +707,15 @@ class OrderController {
         status: z.nativeEnum(OrderStatus).optional(),
       });
 
-      const { user_id, status, start_date, end_date, search, ...options } =
-        querySchema.parse(req.query);
+      const {
+        user_id,
+        status,
+        start_date,
+        end_date,
+        search,
+        is_export,
+        ...options
+      } = querySchema.parse(req.query);
 
       const filters: QueryFilter<IOrder> = {};
 
@@ -769,6 +778,90 @@ class OrderController {
         }
 
         filters.$or = searchFilters;
+      }
+
+      if (is_export) {
+        await exportQueue.add("Order", {
+          email: req.manager!.email,
+          subject: "Order Export",
+          model: "Order",
+          fileName: "Order",
+          filter: filters,
+          populate: [
+            {
+              path: "user",
+            },
+            {
+              path: "payment",
+            },
+            {
+              path: "challenge_type",
+              select: "-phases -price_config",
+            },
+          ],
+          columns: [
+            {
+              header: "Order ID",
+              key: "_id",
+            },
+            {
+              header: "First Name",
+              key: "user.first_name",
+            },
+            {
+              header: "Last Name",
+              key: "user.last_name",
+            },
+            {
+              header: "Email",
+              key: "user.email",
+            },
+            {
+              header: "Phone Number",
+              key: "user.phone_number",
+            },
+            {
+              header: "Challenge",
+              key: "challenge_type.name",
+            },
+            {
+              header: "Account Size",
+              key: "account_size",
+              formatter: (val) => formatCurrency(val),
+            },
+            {
+              header: "Payment Method",
+              key: "payment.payment_method",
+            },
+            {
+              header: "Amount(USD)",
+              key: "payment.amount_usd",
+            },
+            {
+              header: "Amount(Local)",
+              key: "payment.amount",
+            },
+            {
+              header: "Currency",
+              key: "payment.currency",
+            },
+            {
+              header: "Status",
+              key: "status",
+            },
+            {
+              header: "Date",
+              key: "created_at",
+              formatter: (val) => format(new Date(val), "dd MMM yyyy"),
+            },
+          ],
+        });
+
+        return sendSuccess({
+          res,
+          message: "Export started successfully",
+          data: {},
+        });
       }
 
       const result = await usePaginate<IOrder>({
