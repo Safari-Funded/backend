@@ -16,6 +16,11 @@ challengeRoutes.get(
   IS_MANAGER_AUTH(["challenge.view"]),
   challengeController.getManagerChallengeAccounts,
 );
+challengeRoutes.get(
+  "/manager/accounts/metrics",
+  IS_MANAGER_AUTH(["challenge.view"]),
+  challengeController.getAllChallengeAccountMetrics,
+);
 challengeRoutes.post(
   "/manager/accounts/:account_id/upgrade",
   IS_MANAGER_AUTH(["challenge.manage"]),

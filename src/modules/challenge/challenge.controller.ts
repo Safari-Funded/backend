@@ -948,6 +948,159 @@ export class ChallengeController {
       }
     },
   );
+  getAllChallengeAccountMetrics = useAsyncHandler(
+    async (req: ManagerRequest, res: Response) => {
+      try {
+        const { start_date, end_date } = paginationSchema.parse(req.query);
+
+        const matchFilter =
+          start_date && end_date
+            ? {
+                created_at: {
+                  $gte: startOfDay(new Date(start_date)),
+                  $lte: endOfDay(new Date(end_date)),
+                },
+              }
+            : {};
+
+        const [metrics] = await ChallengeAccount.aggregate([
+          {
+            $match: matchFilter,
+          },
+          {
+            $facet: {
+              total: [
+                {
+                  $count: "count",
+                },
+              ],
+
+              active: [
+                {
+                  $match: {
+                    status: ChallengeAccountStatus.ACTIVE,
+                  },
+                },
+                {
+                  $count: "count",
+                },
+              ],
+
+              breached: [
+                {
+                  $match: {
+                    status: ChallengeAccountStatus.BREACHED,
+                  },
+                },
+                {
+                  $count: "count",
+                },
+              ],
+
+              phase_1: [
+                {
+                  $match: {
+                    phase: ChallengePhases.PHASE_1,
+                  },
+                },
+                {
+                  $group: {
+                    _id: "$status",
+                    count: {
+                      $sum: 1,
+                    },
+                  },
+                },
+              ],
+
+              phase_2: [
+                {
+                  $match: {
+                    phase: ChallengePhases.PHASE_2,
+                  },
+                },
+                {
+                  $group: {
+                    _id: "$status",
+                    count: {
+                      $sum: 1,
+                    },
+                  },
+                },
+              ],
+
+              funded: [
+                {
+                  $match: {
+                    phase: ChallengePhases.FUNDED,
+                  },
+                },
+                {
+                  $group: {
+                    _id: "$status",
+                    count: {
+                      $sum: 1,
+                    },
+                  },
+                },
+              ],
+
+              ready_for_evaluation: [
+                {
+                  $match: {
+                    is_ready_for_evaluation: true,
+                  },
+                },
+                {
+                  $count: "count",
+                },
+              ],
+            },
+          },
+        ]);
+
+        const formatStatusMetrics = (
+          data: {
+            _id: ChallengeAccountStatus;
+            count: number;
+          }[],
+        ) => ({
+          active:
+            data.find((item) => item._id === ChallengeAccountStatus.ACTIVE)
+              ?.count ?? 0,
+
+          breached:
+            data.find((item) => item._id === ChallengeAccountStatus.BREACHED)
+              ?.count ?? 0,
+        });
+
+        return sendSuccess({
+          res,
+          message: "Metrics Retrieved",
+          data: {
+            total_accounts: metrics.total[0]?.count ?? 0,
+
+            active_accounts: metrics.active[0]?.count ?? 0,
+
+            breached_accounts: metrics.breached[0]?.count ?? 0,
+
+            phase_1: formatStatusMetrics(metrics.phase_1),
+
+            phase_2: formatStatusMetrics(metrics.phase_2),
+
+            funded: formatStatusMetrics(metrics.funded),
+
+            ready_for_evaluation: metrics.ready_for_evaluation[0]?.count ?? 0,
+          },
+        });
+      } catch (error) {
+        return sendError({
+          res,
+          error,
+        });
+      }
+    },
+  );
 }
 
 export default new ChallengeController();
