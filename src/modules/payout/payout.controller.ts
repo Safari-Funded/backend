@@ -42,6 +42,8 @@ import { ManagerRequest } from "../manager/manager.guard";
 import User from "../user/models/user.model";
 import notificationService from "../notification/notification.service";
 import { NotificationType } from "../notification/models";
+import certificateService from "../certificate/certificate.service";
+import { CertificateType } from "../certificate/models";
 
 export class PayoutController {
   requestPayout = useAsyncHandler(async (req: UserRequest, res: Response) => {
@@ -1125,6 +1127,8 @@ export class PayoutController {
     }
   });
   updatePayout = useAsyncHandler(async (req: ManagerRequest, res: Response) => {
+    const session = await mongoose.startSession();
+
     try {
       const { payout_id } = z
         .object({
@@ -1142,7 +1146,12 @@ export class PayoutController {
         req.body,
       );
 
-      const payout = await Payout.findById(payout_id);
+      session.startTransaction();
+
+      const payout = await Payout.findById(payout_id)
+        .populate("user")
+        .populate<{ challenge_account: IChallengeAccount }>("challenge_account")
+        .session(session);
 
       if (!payout) {
         throw new ApplicationError("Payout not found", httpStatus.NOT_FOUND);
@@ -1162,6 +1171,17 @@ export class PayoutController {
         if (transaction_reference) {
           update.transaction_reference = transaction_reference;
         }
+
+        await certificateService.createCertificateAsync(
+          {
+            user: payout.user._id,
+            challenge_account: payout.challenge_account._id,
+            payout: payout._id,
+            type: CertificateType.PAYOUT,
+            issued_at: new Date(),
+          },
+          session,
+        );
       }
 
       if (status === PayoutStatus.REJECTED) {
@@ -1181,20 +1201,26 @@ export class PayoutController {
 
       const updatedPayout = await Payout.findByIdAndUpdate(payout_id, update, {
         returnDocument: "after",
+        session,
       })
         .populate("user")
         .populate<{ challenge_account: IChallengeAccount }>(
           "challenge_account",
         );
-      if (!updatedPayout)
+
+      if (!updatedPayout) {
         throw new ApplicationError(
           "Failed to update payout",
           httpStatus.INTERNAL_SERVER_ERROR,
         );
+      }
+
+      await session.commitTransaction();
+
       notificationService.recordNotification({
         user: updatedPayout.user._id.toString(),
         type: NotificationType.PAYOUT,
-        title: `Your Payout status has changed`,
+        title: "Your Payout status has changed",
         message: `Your Payout status has been updated to ${status}`,
         meta: {
           payout_id: updatedPayout._id.toString(),
@@ -1211,10 +1237,14 @@ export class PayoutController {
         data: updatedPayout,
       });
     } catch (error) {
+      await session.abortTransaction();
+
       return sendError({
         res,
         error,
       });
+    } finally {
+      session.endSession();
     }
   });
   getPayout = useAsyncHandler(async (req: ManagerRequest, res: Response) => {

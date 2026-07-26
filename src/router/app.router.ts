@@ -15,6 +15,7 @@ import { managerRoutes } from "../modules/manager/staff/staff.route";
 import { bannerRoutes } from "../modules/banner/banner.route";
 import { affiliateRoutes } from "../modules/affiliate/affiliate.route";
 import { notificationRoutes } from "../modules/notification/notification.route";
+import { certificateRoutes } from "../modules/certificate/certificate.route";
 
 const router = Router();
 router.use("/meta", metaRoutes);
@@ -30,6 +31,7 @@ router.use("/discount", discountRoutes);
 router.use("/payout", payoutRoutes);
 router.use("/banner", bannerRoutes);
 router.use("/affiliate", affiliateRoutes);
+router.use("/certificate", certificateRoutes);
 router.use("/notification", notificationRoutes);
 router.use("/manager", managerRoutes);
 export const appRoutes = router;

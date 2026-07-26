@@ -29,6 +29,8 @@ import ChallengeType from "./models/challenge-types.model";
 import notificationService from "../notification/notification.service";
 import { NotificationType } from "../notification/models";
 import { endOfDay, startOfDay } from "date-fns";
+import certificateService from "../certificate/certificate.service";
+import { CertificateType } from "../certificate/models";
 
 export class ChallengeController {
   createChallengeType = useAsyncHandler(
@@ -751,6 +753,18 @@ export class ChallengeController {
           },
           broadcast: true,
         });
+        await certificateService.createCertificateAsync(
+          {
+            user: challengeAccount.user._id,
+            challenge_account: challengeAccount._id,
+            type:
+              nextPhase.phase === ChallengePhases.FUNDED
+                ? CertificateType.FUNDED
+                : CertificateType.PASS_PHASE_1,
+            issued_at: new Date(),
+          },
+          session,
+        );
       });
 
       return sendSuccess({
