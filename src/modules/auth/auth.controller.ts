@@ -24,6 +24,7 @@ import {
 import userService from "../user/user.service";
 import matchtradeService from "../shared/matchtrade/matchtrade.service";
 import Affiliate from "../affiliate/models/affiliate.model";
+import resendService from "../shared/resend/resend.service";
 
 export class AuthController {
   loginAccount = useAsyncHandler(async (req: Request, res: Response) => {
@@ -219,6 +220,13 @@ export class AuthController {
           user,
           params: { code },
         }),
+      });
+      resendService.sendEvent({
+        event: "Account Created",
+        email: user.email,
+        payload: {
+          signed_up_at: new Date(),
+        },
       });
       return sendSuccess({
         res,
