@@ -180,6 +180,9 @@ export class ChallengeService {
               path: "challenge_type",
               select: "-phases -price_config",
             },
+            {
+              path: "user",
+            },
           ],
         },
       });
