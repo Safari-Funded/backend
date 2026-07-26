@@ -15,6 +15,7 @@ import affiliateService from "../affiliate/affiliate.service";
 import notificationService from "../notification/notification.service";
 import { NotificationType } from "../notification/models";
 import { formatCurrency } from "../../helpers";
+import resendService from "../shared/resend/resend.service";
 
 export class PaymentService {
   async processPaymentCharge(reference: string) {
@@ -160,7 +161,15 @@ export class PaymentService {
           },
           broadcast: true,
         });
-
+        resendService.sendEvent({
+          event: "Program Purchased",
+          email: order.user.email,
+          payload: {
+            account_size: challengeAccount.starting_balance,
+            amount_paid: order.payment.amount_usd,
+            paid_at: order.payment.created_at,
+          },
+        });
         return challengeAccount;
       });
 
