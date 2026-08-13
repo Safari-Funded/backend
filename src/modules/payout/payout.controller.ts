@@ -201,16 +201,17 @@ export class PayoutController {
           httpStatus.BAD_REQUEST,
         );
       }
-      const balance = mtrAccountWithFinance.financeInfo.balance;
-      const grossProfit = balance - tradingAccount.starting_balance;
+      const balance = Number(
+        mtrAccountWithFinance.financeInfo.balance.toFixed(2),
+      );
 
-      if (grossProfit <= 0) {
-        throw new ApplicationError(
-          "No available profit for payout",
-          httpStatus.BAD_REQUEST,
-        );
-      }
-      if (payload.amount_requested > grossProfit) {
+      const grossProfit = Number(
+        (balance - tradingAccount.starting_balance).toFixed(2),
+      );
+
+      const amountRequested = Number(payload.amount_requested.toFixed(2));
+
+      if (amountRequested > grossProfit) {
         throw new ApplicationError(
           `Requested amount exceeds available profit. Maximum available: $${grossProfit.toFixed(2)}`,
           httpStatus.BAD_REQUEST,
