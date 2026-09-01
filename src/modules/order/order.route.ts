@@ -16,7 +16,7 @@ orderRoutes.post(
   IS_USER_AUTH(),
   orderController.getOrderPricingPreview,
 );
-orderRoutes.post("/new", IS_USER_AUTH(), orderController.createNewOrder);
+orderRoutes.post("/new", IS_USER_AUTH(), orderController.pauseOrder);
 orderRoutes.get(
   "/summary",
   IS_MANAGER_AUTH(["order.view"]),

@@ -182,6 +182,19 @@ class OrderController {
       }
     },
   );
+  pauseOrder = useAsyncHandler(async (req: UserRequest, res: Response) => {
+    try {
+      return sendError({
+        res,
+        error: new ApplicationError(
+          "Something went wrong with your purchase, try again later.",
+          httpStatus.INTERNAL_SERVER_ERROR,
+        ),
+      });
+    } catch (error) {
+      return sendError({ res, error });
+    }
+  });
   createNewOrder = useAsyncHandler(async (req: UserRequest, res: Response) => {
     const session = await mongoose.startSession();
 
