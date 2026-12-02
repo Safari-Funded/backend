@@ -1,3 +1,4 @@
+import { ENV } from "../../config";
 import { Request, Response } from "express";
 import {
   ApplicationError,
@@ -206,12 +207,14 @@ export class AuthController {
         };
       });
 
-      const mtr = await matchtradeService.createAndReturnAccountUuid(
-        user,
-        body.password,
-      );
+      if (ENV.ACCOUNT_PROVIDER === "matchtrade") {
+        const mtr = await matchtradeService.createAndReturnAccountUuid(
+          user,
+          body.password,
+        );
 
-      await userService.updateUser({ _id: user._id }, { mtr_ref: mtr.uuid });
+        await userService.updateUser({ _id: user._id }, { mtr_ref: mtr.uuid });
+      }
 
       emailService.useEmailQueue({
         to: user.email,

@@ -98,6 +98,12 @@ export interface IChallengeAccount extends HydratedDocument<
     mtr_uuid: string;
     login: number;
 
+    provider: "matchtrade" | "exness";
+    exness_account?: Types.ObjectId | null;
+    day_start_equity?: number | null;
+    day_start_date?: string | null; // YYYY-MM-DD (UTC)
+    drawdown_alerts_sent: string[];
+
     phase: ChallengePhases;
     status: ChallengeAccountStatus;
 
@@ -196,6 +202,21 @@ const ChallengeAccountSchema = new Schema<IChallengeAccount>(
       required: true,
       index: true,
     },
+
+    provider: {
+      type: String,
+      enum: ["matchtrade", "exness"],
+      default: "matchtrade",
+      index: true,
+    },
+    exness_account: {
+      type: Schema.Types.ObjectId,
+      ref: "ExnessAccount",
+      default: null,
+    },
+    day_start_equity: { type: Number, default: null },
+    day_start_date: { type: String, default: null },
+    drawdown_alerts_sent: { type: [String], default: [] },
 
     phase: {
       type: String,

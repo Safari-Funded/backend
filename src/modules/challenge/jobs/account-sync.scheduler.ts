@@ -64,6 +64,7 @@ export const accountSyncSchedulerWorker = new (require("bullmq").Worker)(
 
       const accounts = await ChallengeAccount.find({
         status: ChallengeAccountStatus.ACTIVE,
+        provider: { $ne: "exness" },
         is_ready_for_evaluation: false,
         $or: [
           { last_synced_at: null },

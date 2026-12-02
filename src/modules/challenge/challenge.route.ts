@@ -1,4 +1,6 @@
 import { Router } from "express";
+import multer from "multer";
+import exnessPoolController from "../shared/exness/exness-pool.controller";
 import challengeController from "./challenge.controller";
 import { IS_USER_AUTH } from "../../middlewares";
 import { IS_MANAGER_AUTH } from "../manager/manager.guard";
@@ -75,4 +77,17 @@ challengeRoutes.get(
   "/types/:challenge_type_id",
   IS_MANAGER_AUTH(["challenge.view"]),
   challengeController.getChallengeType,
+);
+
+const poolUpload = multer({ dest: "tmp/", limits: { fileSize: 2 * 1024 * 1024 } });
+challengeRoutes.post(
+  "/manager/exness-pool/import",
+  IS_MANAGER_AUTH(["challenge.manage"]),
+  poolUpload.single("file"),
+  exnessPoolController.importCsv,
+);
+challengeRoutes.get(
+  "/manager/exness-pool/stock",
+  IS_MANAGER_AUTH(["challenge.view"]),
+  exnessPoolController.stock,
 );

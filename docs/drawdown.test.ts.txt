@@ -1,0 +1,19 @@
+import assert from "assert";
+import { computeDrawdown, pendingAlerts, parseWarningLevels } from "/tmp/claude-0/-home-claude/3333766d-5a8f-5832-ba40-8eb514410ff5/scratchpad/sf/backend-main/src/modules/challenge/drawdown/drawdown";
+const lv = parseWarningLevels("50,80");
+const lim = { dailyLimitPct: 5, maxLimitPct: 10 };
+let s = computeDrawdown({ startingBalance: 10000, dayStartEquity: 10000, equity: 9740, ...{dailyLimitPct:5,maxLimitPct:10} });
+assert.equal(Math.round(s.dailyUsedPct), 52);
+let r = pendingAlerts(s, lim, [], lv, "d1");
+assert.equal(r.fire.length, 1); assert.equal(r.fire[0].level, 50);
+r = pendingAlerts(s, lim, r.markKeys, lv, "d1"); assert.equal(r.fire.length, 0);
+s = computeDrawdown({ startingBalance: 10000, dayStartEquity: 10000, equity: 9590, ...lim });
+r = pendingAlerts(s, lim, ["daily:50:d1","max:50"], lv, "d1");
+assert.equal(r.fire.find(f=>f.kind==="daily")!.level, 80);
+s = computeDrawdown({ startingBalance: 10000, dayStartEquity: 10000, equity: 9490, ...lim });
+r = pendingAlerts(s, lim, [], lv, "d1");
+assert.equal(r.fire.find(f=>f.kind==="daily")!.level, "breach");
+// next day: daily keys reset
+r = pendingAlerts(computeDrawdown({ startingBalance: 10000, dayStartEquity: 9800, equity: 9540, ...lim }), lim, ["daily:50:d1"], lv, "d2");
+assert.equal(r.fire.filter(f=>f.kind==="daily").length, 1);
+console.log("drawdown tests ok");

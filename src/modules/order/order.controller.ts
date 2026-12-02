@@ -229,7 +229,7 @@ class OrderController {
         );
       }
 
-      if (!user.mtr_ref) {
+      if (ENV.ACCOUNT_PROVIDER === "matchtrade" && !user.mtr_ref) {
         const mtr = await matchtradeService.createAndReturnAccountUuid(user);
         await userService.updateUser({ _id: user._id }, { mtr_ref: mtr.uuid });
       }

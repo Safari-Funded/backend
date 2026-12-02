@@ -59,6 +59,23 @@ const envSchema = z.object({
   // Now Payments
   NOWPAYMENTS_API_KEY: z.string(),
   NOWPAYMENTS_IPN_KEY: z.string(),
+
+  // Account provider: "matchtrade" (default, existing behaviour) or "exness"
+  ACCOUNT_PROVIDER: z.enum(["matchtrade", "exness"]).default("matchtrade"),
+
+  // Exness (only needed when ACCOUNT_PROVIDER=exness)
+  EXN_API_KEY: z.string().optional(),
+  EXN_PRIVATE_KEY: z.string().optional(), // Ed25519 private key, base64 (PKCS8 DER) or PEM
+  EXN_GATEWAY_URL: z.string().default("https://api.exness.com"),
+  EXN_SNAPSHOT_PATH: z
+    .string()
+    .default("/v1/trading/accounts/{account_id}/snapshot"),
+  EXN_ACCESS_ACCOUNT_ID: z.string().optional(), // an account id used for host discovery
+  CREDENTIALS_ENCRYPTION_KEY: z.string().optional(), // 32 bytes, hex or base64
+  EQUITY_MONITOR_INTERVAL_SECONDS: z.coerce.number().default(60),
+  DRAWDOWN_WARNING_LEVELS: z.string().default("50,80"), // % of limit used
+  PLATFORM_LOGIN_URL: z.string().default("https://prop.safarifunded.com/"),
+  MT5_SERVER_NAME: z.string().default("Exness-MT5Real"),
 });
 const parsedEnv = envSchema.safeParse(process.env);
 if (!parsedEnv.success) {
